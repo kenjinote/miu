@@ -53,4 +53,14 @@
     <string name="dialog_btn_dont_save">Nicht speichern</string>
     <string name="dialog_btn_done">Fertig</string>
     <string name="help_text">miu v%1$s\n\n[Tastenkombinationen]\nF1                  Hilfe\nCtrl+N               Neu\nCtrl+O               Öffnen\nCtrl+S/Shift+S       Speichern / Speichern unter\nCtrl+F/H             Suchen/Ersetzen\nF3 / Shift+F3       Weitersuchen / Vorheriges\nCtrl+G               Gehe zu Zeile\nCtrl+B               Zu passender Klammer springen\nCtrl+Z/Shift+Z       Rückgängig / Wiederherstellen\nCtrl+X/C/V           Ausschneiden / Kopieren / Einfügen\nCtrl+Shift+K         Zeile löschen\nCtrl+U/Shift+U       Groß-/Kleinbuchstaben\nCtrl+/               Kommentar umschalten\nAlt+Up/Down      Zeile verschieben\nAlt+Shift+Up/Down   Zeile kopieren\nCtrl+Alt+Up/Down    Mehrere Cursor\nCtrl+D               Wort markieren / Nächstes\nCtrl+A               Alles markieren\nAlt+Drag / Ctrl+Alt+Shift+Pfeil  Rechteckauswahl\nAlt+Z / Alt+P       Zeilenumbruch / Vorschau\nCtrl+ + / - / 0      Zoom / Zurücksetzen\n</string>
+    <string name="palette_title">Befehlspalette</string>
+    <string name="palette_search">Befehle suchen…  :Zeile</string>
+    <string name="palette_empty">Keine passenden Befehle</string>
+    <string name="palette_uppercase">Großbuchstaben</string>
+    <string name="palette_lowercase">Kleinbuchstaben</string>
+    <string name="palette_join_lines">Zeilen verbinden</string>
+    <string name="palette_trim_whitespace">Leerzeichen am Zeilenende entfernen</string>
+    <string name="palette_zoom_in">Vergrößern</string>
+    <string name="palette_zoom_out">Verkleinern</string>
+    <string name="palette_zoom_reset">Zoom zurücksetzen</string>
 </resources>

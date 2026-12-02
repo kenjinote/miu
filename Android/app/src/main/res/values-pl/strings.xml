@@ -53,4 +53,14 @@
     <string name="dialog_btn_dont_save">Discard</string>
     <string name="dialog_btn_done">Done</string>
     <string name="help_text">miu v%1$s\n\n[Skróty klawiszowe]\nF1                  Pomoc\nCtrl+N               Nowy\nCtrl+O               Otwórz\nCtrl+S/Shift+S       Zapisz / Zapisz jako\nCtrl+F/H             Znajdź/Zamień\nF3 / Shift+F3       Znajdź następny/poprzedni\nCtrl+G               Przejdź do linii\nCtrl+B               Przejdź do pasującego nawiasu\nCtrl+Z/Shift+Z       Cofnij/Ponów\nCtrl+X/C/V           Wytnij/Kopiuj/Wklej\nCtrl+Shift+K         Usuń linię\nCtrl+U/Shift+U       Wielkie / Małe litery\nCtrl+/               Przełącz komentarz\nAlt+Up/Down      Przenieś linię\nAlt+Shift+Up/Down   Kopiuj linię\nCtrl+Alt+Up/Down    Wielokrotny kursor\nCtrl+D               Zaznacz słowo / Następne\nCtrl+A               Zaznacz wszystko\nAlt+Drag / Ctrl+Alt+Shift+Strzałki  Zaznaczanie prostokątne\nAlt+Z / Alt+P       Zawijanie / Podgląd\nCtrl+ + / - / 0      Powiększenie / Resetuj\n</string>
+    <string name="palette_title">Paleta poleceń</string>
+    <string name="palette_search">Szukaj poleceń…  :wiersz</string>
+    <string name="palette_empty">Brak pasujących poleceń</string>
+    <string name="palette_uppercase">Wielkie litery</string>
+    <string name="palette_lowercase">Małe litery</string>
+    <string name="palette_join_lines">Połącz wiersze</string>
+    <string name="palette_trim_whitespace">Usuń końcowe spacje</string>
+    <string name="palette_zoom_in">Powiększ</string>
+    <string name="palette_zoom_out">Pomniejsz</string>
+    <string name="palette_zoom_reset">Resetuj powiększenie</string>
 </resources>

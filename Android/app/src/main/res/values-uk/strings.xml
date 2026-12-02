@@ -53,4 +53,14 @@
     <string name="dialog_btn_dont_save">Discard</string>
     <string name="dialog_btn_done">Done</string>
     <string name="help_text">miu v%1$s\n\n[Гарячі клавіші]\nF1                  Довідка\nCtrl+N               Створити\nCtrl+O               Відкрити\nCtrl+S/Shift+S       Зберегти / Зберегти як\nCtrl+F/H             Знайти/Замінити\nF3 / Shift+F3       Знайти далі/назад\nCtrl+G               Перейти до рядка\nCtrl+B               Перейти до парної дужки\nCtrl+Z/Shift+Z       Скасувати/Повторити\nCtrl+X/C/V           Вирізати/Копіювати/Вставити\nCtrl+Shift+K         Видалити рядок\nCtrl+U/Shift+U       ВЕЛИКІ / малі літери\nCtrl+/               Перемкнути коментар\nAlt+Up/Down      Перемістити рядок\nAlt+Shift+Up/Down   Копіювати рядок\nCtrl+Alt+Up/Down    Мультикурсор\nCtrl+D               Виділити слово / далі\nCtrl+A               Виділити все\nAlt+Drag / Ctrl+Alt+Shift+Стрілки  Блокове виділення\nAlt+Z / Alt+P       Перенесення / Перегляд\nCtrl+ + / - / 0      Масштаб / Скинути\n</string>
+    <string name="palette_title">Палітра команд</string>
+    <string name="palette_search">Пошук команд…  :рядок</string>
+    <string name="palette_empty">Немає відповідних команд</string>
+    <string name="palette_uppercase">Верхній регістр</string>
+    <string name="palette_lowercase">Нижній регістр</string>
+    <string name="palette_join_lines">Об’єднати рядки</string>
+    <string name="palette_trim_whitespace">Видалити пробіли в кінці рядків</string>
+    <string name="palette_zoom_in">Збільшити</string>
+    <string name="palette_zoom_out">Зменшити</string>
+    <string name="palette_zoom_reset">Скинути масштаб</string>
 </resources>

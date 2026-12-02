@@ -53,4 +53,14 @@
     <string name="dialog_btn_dont_save">Non salvare</string>
     <string name="dialog_btn_done">Fatto</string>
     <string name="help_text">miu v%1$s\n\n[Scorciatoie]\nF1                  Guida\nCtrl+N               Nuovo\nCtrl+O               Apri\nCtrl+S/Shift+S       Salva / Salva con nome\nCtrl+F/H             Trova/Sostituisci\nF3 / Shift+F3       Trova succ./prec.\nCtrl+G               Vai alla riga\nCtrl+B               Vai alla parentesi corrispondente\nCtrl+Z/Shift+Z       Annulla/Ripeti\nCtrl+X/C/V           Taglia/Copia/Incolla\nCtrl+Shift+K         Elimina riga\nCtrl+U/Shift+U       Maiuscolo / Minuscolo\nCtrl+/               Attiva/Disattiva commento\nAlt+Up/Down      Sposta riga\nAlt+Shift+Up/Down   Copia riga\nCtrl+Alt+Up/Down    Multicursore\nCtrl+D               Sel. parola / Succ.\nCtrl+A               Seleziona tutto\nAlt+Drag / Ctrl+Alt+Shift+Frecce  Sel. rettangolare\nAlt+Z / Alt+P       A capo / Anteprima\nCtrl+ + / - / 0      Zoom / Reimposta\n</string>
+    <string name="palette_title">Tavolozza comandi</string>
+    <string name="palette_search">Cerca comandi…  :riga</string>
+    <string name="palette_empty">Nessun comando corrispondente</string>
+    <string name="palette_uppercase">Maiuscole</string>
+    <string name="palette_lowercase">Minuscole</string>
+    <string name="palette_join_lines">Unisci righe</string>
+    <string name="palette_trim_whitespace">Rimuovi spazi finali</string>
+    <string name="palette_zoom_in">Ingrandisci</string>
+    <string name="palette_zoom_out">Riduci</string>
+    <string name="palette_zoom_reset">Reimposta zoom</string>
 </resources>

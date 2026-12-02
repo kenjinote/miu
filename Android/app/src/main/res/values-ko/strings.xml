@@ -53,4 +53,14 @@
     <string name="dialog_btn_dont_save">저장 안 함</string>
     <string name="dialog_btn_done">완료</string>
     <string name="help_text">miu v%1$s\n\n[단축키]\nF1                  도움말\nCtrl+N               새로 만들기\nCtrl+O               열기\nCtrl+S/Shift+S       저장/다른 이름으로 저장\nCtrl+F/H             찾기/바꾸기\nF3 / Shift+F3       다음/이전 찾기\nCtrl+G               줄 이동\nCtrl+B               일치하는 괄호로 이동\nCtrl+Z/Shift+Z       실행 취소/다시 실행\nCtrl+X/C/V           잘라내기/복사/붙여넣기\nCtrl+Shift+K         줄 삭제\nCtrl+U/Shift+U       대문자/소문자로 변환\nCtrl+/               주석 토글\nAlt+Up/Down      줄 이동\nAlt+Shift+Up/Down   줄 복사\nCtrl+Alt+Up/Down    멀티 커서\nCtrl+D               단어 선택 / 다음\nCtrl+A               모두 선택\nAlt+Drag / Ctrl+Alt+Shift+방향키  사각형 선택\nAlt+Z / Alt+P       자동 줄바꿈 / 미리보기\nCtrl+ + / - / 0      확대/축소 / 초기화\n</string>
+    <string name="palette_title">명령 팔레트</string>
+    <string name="palette_search">명령 검색…  :줄</string>
+    <string name="palette_empty">일치하는 명령 없음</string>
+    <string name="palette_uppercase">대문자로 변환</string>
+    <string name="palette_lowercase">소문자로 변환</string>
+    <string name="palette_join_lines">줄 합치기</string>
+    <string name="palette_trim_whitespace">줄 끝 공백 제거</string>
+    <string name="palette_zoom_in">확대</string>
+    <string name="palette_zoom_out">축소</string>
+    <string name="palette_zoom_reset">확대/축소 초기화</string>
 </resources>

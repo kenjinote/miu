@@ -53,4 +53,14 @@
     <string name="dialog_btn_dont_save">Discard</string>
     <string name="dialog_btn_done">Done</string>
     <string name="help_text">miu v%1$s\n\n[Scurtături]\nF1                  Ajutor\nCtrl+N               Nou\nCtrl+O               Deschidere\nCtrl+S/Shift+S       Salvare / Salvare ca\nCtrl+F/H             Căutare / Înlocuire\nF3 / Shift+F3       Caută următorul / anteriorul\nCtrl+G               Salt la linie\nCtrl+B               Salt la paranteza pereche\nCtrl+Z/Shift+Z       Anulare / Refacere\nCtrl+X/C/V           Decupare / Copiere / Lipire\nCtrl+Shift+K         Ștergere linie\nCtrl+U/Shift+U       MAJUSCULE / minuscule\nCtrl+/               Comutare comentariu\nAlt+Up/Down      Mutare linie\nAlt+Shift+Up/Down   Duplicare linie\nCtrl+Alt+Up/Down    Cursoare multiple\nCtrl+D               Selectare cuvânt / următorul\nCtrl+A               Selectare totală\nAlt+Drag / Ctrl+Alt+Shift+Săgeți  Selecție coloană\nAlt+Z / Alt+P       Încadrare text / Previzualizare\nCtrl+ + / - / 0      Zoom / Resetare\n</string>
+    <string name="palette_title">Paletă de comenzi</string>
+    <string name="palette_search">Caută comenzi…  :linie</string>
+    <string name="palette_empty">Nicio comandă corespunzătoare</string>
+    <string name="palette_uppercase">Majuscule</string>
+    <string name="palette_lowercase">Minuscule</string>
+    <string name="palette_join_lines">Unește liniile</string>
+    <string name="palette_trim_whitespace">Elimină spațiile de la sfârșitul liniilor</string>
+    <string name="palette_zoom_in">Mărește</string>
+    <string name="palette_zoom_out">Micșorează</string>
+    <string name="palette_zoom_reset">Resetează zoomul</string>
 </resources>

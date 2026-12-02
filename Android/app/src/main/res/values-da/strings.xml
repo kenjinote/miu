@@ -53,4 +53,14 @@
     <string name="dialog_btn_dont_save">Discard</string>
     <string name="dialog_btn_done">Done</string>
     <string name="help_text">miu v%1$s\n\n[Genveje]\nF1                  Hjælp\nCtrl+N               Ny\nCtrl+O               Åbn\nCtrl+S/Shift+S       Gem / Gem som\nCtrl+F/H             Søg / Erstat\nF3 / Shift+F3       Søg næste / forrige\nCtrl+G               Gå til linje\nCtrl+B               Hop til matchende parentes\nCtrl+Z/Shift+Z       Fortryd / Annuller fortryd\nCtrl+X/C/V           Klip / Kopier / Indsæt\nCtrl+Shift+K         Slet linje\nCtrl+U/Shift+U       STORE / små bogstaver\nCtrl+/               Slå kommentar til/fra\nAlt+Up/Down      Flyt linje\nAlt+Shift+Up/Down   Dupliker linje\nCtrl+Alt+Up/Down    Multimarkør\nCtrl+D               Vælg ord / næste\nCtrl+A               Vælg alt\nAlt+Træk / Ctrl+Alt+Shift+Pile  Kolonnevalg\nAlt+Z / Alt+P       Tekstombrydning / Forhåndsvis\nCtrl+ + / - / 0      Zoom / Nulstil\n</string>
+    <string name="palette_title">Kommandopalet</string>
+    <string name="palette_search">Søg efter kommandoer…  :linje</string>
+    <string name="palette_empty">Ingen matchende kommandoer</string>
+    <string name="palette_uppercase">Store bogstaver</string>
+    <string name="palette_lowercase">Små bogstaver</string>
+    <string name="palette_join_lines">Saml linjer</string>
+    <string name="palette_trim_whitespace">Fjern afsluttende mellemrum</string>
+    <string name="palette_zoom_in">Zoom ind</string>
+    <string name="palette_zoom_out">Zoom ud</string>
+    <string name="palette_zoom_reset">Nulstil zoom</string>
 </resources>

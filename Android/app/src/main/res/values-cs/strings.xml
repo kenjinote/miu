@@ -53,4 +53,14 @@
     <string name="dialog_btn_dont_save">Discard</string>
     <string name="dialog_btn_done">Done</string>
     <string name="help_text">miu v%1$s\n\n[Klávesové zkratky]\nF1                  Nápověda\nCtrl+N               Nový\nCtrl+O               Otevřít\nCtrl+S/Shift+S       Uložit / Uložit jako\nCtrl+F/H             Najít / Nahradit\nF3 / Shift+F3       Najít další / předchozí\nCtrl+G               Přejít na řádek\nCtrl+B               Přejít na párovou závorku\nCtrl+Z/Shift+Z       Zpět / Znovu\nCtrl+X/C/V           Vyjmout / Kopírovat / Vložit\nCtrl+Shift+K         Smazat řádek\nCtrl+U/Shift+U       VELKÁ / malá písmena\nCtrl+/               Přepnout komentář\nAlt+Up/Down      Přesunout řádek\nAlt+Shift+Up/Down   Duplikovat řádek\nCtrl+Alt+Up/Down    Více kurzorů\nCtrl+D               Vybrat slovo / další výskyt\nCtrl+A               Vybrat vše\nAlt+Tažení / Ctrl+Alt+Shift+Šipky  Sloupcový výběr\nAlt+Z / Alt+P       Zalamování / Náhled\nCtrl+ + / - / 0      Přiblížit / Obnovit\n</string>
+    <string name="palette_title">Paleta příkazů</string>
+    <string name="palette_search">Hledat příkazy…  :řádek</string>
+    <string name="palette_empty">Žádné odpovídající příkazy</string>
+    <string name="palette_uppercase">Velká písmena</string>
+    <string name="palette_lowercase">Malá písmena</string>
+    <string name="palette_join_lines">Spojit řádky</string>
+    <string name="palette_trim_whitespace">Odstranit mezery na konci řádků</string>
+    <string name="palette_zoom_in">Přiblížit</string>
+    <string name="palette_zoom_out">Oddálit</string>
+    <string name="palette_zoom_reset">Obnovit přiblížení</string>
 </resources>

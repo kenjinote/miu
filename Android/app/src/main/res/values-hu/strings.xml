@@ -53,4 +53,14 @@
     <string name="dialog_btn_dont_save">Discard</string>
     <string name="dialog_btn_done">Done</string>
     <string name="help_text">miu v%1$s\n\n[Gyorsbillentyűk]\nF1                  Súgó\nCtrl+N               Új\nCtrl+O               Megnyitás\nCtrl+S/Shift+S       Mentés / Mentés másként\nCtrl+F/H             Keresés / Csere\nF3 / Shift+F3       Következő / Előző keresése\nCtrl+G               Ugrás sorra\nCtrl+B               Ugrás a zárójel párjára\nCtrl+Z/Shift+Z       Visszavonás / Újra\nCtrl+X/C/V           Kivágás / Másolás / Beillesztés\nCtrl+Shift+K         Sor törlése\nCtrl+U/Shift+U       NAGYBETŰS / kisbetűs\nCtrl+/               Megjegyzés ki-/bekapcsolása\nAlt+Up/Down      Sor mozgatása\nAlt+Shift+Up/Down   Sor megkettőzése\nCtrl+Alt+Up/Down    Több kurzor\nCtrl+D               Szó / Következő kijelölése\nCtrl+A               Összes kijelölése\nAlt+Drag / Ctrl+Alt+Shift+Nyilak  Oszlopkijelölés\nAlt+Z / Alt+P       Sortörés / Előnézet\nCtrl+ + / - / 0      Nagyítás / Visszaállítás\n</string>
+    <string name="palette_title">Parancspaletta</string>
+    <string name="palette_search">Parancsok keresése…  :sor</string>
+    <string name="palette_empty">Nincs egyező parancs</string>
+    <string name="palette_uppercase">Nagybetűk</string>
+    <string name="palette_lowercase">Kisbetűk</string>
+    <string name="palette_join_lines">Sorok összefűzése</string>
+    <string name="palette_trim_whitespace">Sorvégi szóközök eltávolítása</string>
+    <string name="palette_zoom_in">Nagyítás</string>
+    <string name="palette_zoom_out">Kicsinyítés</string>
+    <string name="palette_zoom_reset">Nagyítás visszaállítása</string>
 </resources>

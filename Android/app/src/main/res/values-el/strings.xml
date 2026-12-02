@@ -53,4 +53,14 @@
     <string name="dialog_btn_dont_save">Discard</string>
     <string name="dialog_btn_done">Done</string>
     <string name="help_text">miu v%1$s\n\n[Συντομεύσεις]\nF1                  Βοήθεια\nCtrl+N               Νέο\nCtrl+O               Άνοιγμα\nCtrl+S/Shift+S       Αποθήκευση / Αποθήκευση ως\nCtrl+F/H             Εύρεση / Αντικατάσταση\nF3 / Shift+F3       Εύρεση επόμενου / προηγούμενου\nCtrl+G               Μετάβαση σε γραμμή\nCtrl+B               Μετάβαση σε παρένθεση\nCtrl+Z/Shift+Z       Αναίρεση / Επανάληψη\nCtrl+X/C/V           Αποκοπή / Αντιγραφή / Επικόλληση\nCtrl+Shift+K         Διαγραφή γραμμής\nCtrl+U/Shift+U       ΚΕΦΑΛΑΙΑ / πεζά\nCtrl+/               Εναλλαγή σχολίου\nAlt+Up/Down      Μετακίνηση γραμμής\nAlt+Shift+Up/Down   Διπλασιασμός γραμμής\nCtrl+Alt+Up/Down    Πολλαπλοί δρομείς\nCtrl+D               Επιλογή λέξης / επόμενου\nCtrl+A               Επιλογή όλων\nAlt+Drag / Ctrl+Alt+Shift+Arrows  Επιλογή στήλης\nAlt+Z / Alt+P       Αναδίπλωση / Προεπισκόπηση\nCtrl+ + / - / 0      Ζουμ / Επαναφορά\n</string>
+    <string name="palette_title">Παλέτα εντολών</string>
+    <string name="palette_search">Αναζήτηση εντολών…  :γραμμή</string>
+    <string name="palette_empty">Δεν βρέθηκαν αντίστοιχες εντολές</string>
+    <string name="palette_uppercase">Κεφαλαία</string>
+    <string name="palette_lowercase">Πεζά</string>
+    <string name="palette_join_lines">Ένωση γραμμών</string>
+    <string name="palette_trim_whitespace">Αφαίρεση τελικών κενών</string>
+    <string name="palette_zoom_in">Μεγέθυνση</string>
+    <string name="palette_zoom_out">Σμίκρυνση</string>
+    <string name="palette_zoom_reset">Επαναφορά μεγέθυνσης</string>
 </resources>

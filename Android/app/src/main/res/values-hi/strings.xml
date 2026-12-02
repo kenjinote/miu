@@ -53,4 +53,14 @@
     <string name="dialog_btn_dont_save">न सहेजें</string>
     <string name="dialog_btn_done">पूर्ण</string>
     <string name="help_text">miu v%1$s\n\n[शॉर्टकट]\nF1                  सहायता\nCtrl+N               नया\nCtrl+O               खोलें\nCtrl+S/Shift+S       सहेजें / इस रूप में सहेजें\nCtrl+F/H             खोजें / बदलें\nF3 / Shift+F3       अगला / पिछला खोजें\nCtrl+G               पंक्ति पर जाएँ\nCtrl+B               मिलान वाले ब्रैकेट पर जाएँ\nCtrl+Z/Shift+Z       पूर्ववत करें / फिर से करें\nCtrl+X/C/V           काटें / कॉपी करें / पेस्ट करें\nCtrl+Shift+K         पंक्ति हटाएँ\nCtrl+U/Shift+U       बड़े / छोटे अक्षर\nCtrl+/               टिप्पणी टॉगल करें\nAlt+Up/Down      पंक्ति स्थानांतरित करें\nAlt+Shift+Up/Down   पंक्ति की प्रतिलिपि बनाएँ\nCtrl+Alt+Up/Down    मल्टी-कर्सर\nCtrl+D               शब्द चुनें / अगला चुनें\nCtrl+A               सभी चुनें\nAlt+Drag / Ctrl+Alt+Shift+Arrows  कॉलम चयन\nAlt+Z / Alt+P       वर्ड रैप / पूर्वावलोकन\nCtrl+ + / - / 0      ज़ूम / रीसेट करें\n</string>
+    <string name="palette_title">कमांड पैलेट</string>
+    <string name="palette_search">कमांड खोजें…  :पंक्ति</string>
+    <string name="palette_empty">कोई मेल खाती कमांड नहीं</string>
+    <string name="palette_uppercase">बड़े अक्षर</string>
+    <string name="palette_lowercase">छोटे अक्षर</string>
+    <string name="palette_join_lines">पंक्तियाँ जोड़ें</string>
+    <string name="palette_trim_whitespace">पंक्ति के अंत के रिक्त स्थान हटाएँ</string>
+    <string name="palette_zoom_in">ज़ूम इन</string>
+    <string name="palette_zoom_out">ज़ूम आउट</string>
+    <string name="palette_zoom_reset">ज़ूम रीसेट करें</string>
 </resources>

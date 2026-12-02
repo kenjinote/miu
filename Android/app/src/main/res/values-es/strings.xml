@@ -53,4 +53,14 @@
     <string name="dialog_btn_dont_save">Discard</string>
     <string name="dialog_btn_done">Done</string>
     <string name="help_text">miu v%1$s\n\n[Atajos]\nF1                  Ayuda\nCtrl+N               Nuevo\nCtrl+O               Abrir\nCtrl+S/Shift+S       Guardar / Guardar como\nCtrl+F/H             Buscar/Reemplazar\nF3 / Shift+F3       Buscar sig./ant.\nCtrl+G               Ir a la línea\nCtrl+B               Ir al paréntesis correspondiente\nCtrl+Z/Shift+Z       Deshacer/Rehacer\nCtrl+X/C/V           Cortar/Copiar/Pegar\nCtrl+Shift+K         Eliminar línea\nCtrl+U/Shift+U       Mayúsculas / Minúsculas\nCtrl+/               Alternar comentario\nAlt+Up/Down      Mover línea\nAlt+Shift+Up/Down   Copiar línea\nCtrl+Alt+Up/Down    Multicursor\nCtrl+D               Sel. palabra / Sig.\nCtrl+A               Seleccionar todo\nAlt+Drag / Ctrl+Alt+Shift+Flechas  Selección rect.\nAlt+Z / Alt+P       Ajuste de línea / Vista previa\nCtrl+ + / - / 0      Zoom / Restablecer\n</string>
+    <string name="palette_title">Paleta de comandos</string>
+    <string name="palette_search">Buscar comandos…  :línea</string>
+    <string name="palette_empty">No hay comandos coincidentes</string>
+    <string name="palette_uppercase">Mayúsculas</string>
+    <string name="palette_lowercase">Minúsculas</string>
+    <string name="palette_join_lines">Unir líneas</string>
+    <string name="palette_trim_whitespace">Eliminar espacios al final</string>
+    <string name="palette_zoom_in">Acercar</string>
+    <string name="palette_zoom_out">Alejar</string>
+    <string name="palette_zoom_reset">Restablecer zoom</string>
 </resources>

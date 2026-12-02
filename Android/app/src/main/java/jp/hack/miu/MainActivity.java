@@ -1333,6 +1333,8 @@ public class MainActivity extends NativeActivity {
     }
 
     @Override public boolean onKeyShortcut(int keyCode, KeyEvent event) {
+        // The native query field owns shortcuts while the palette is open.
+        if (commandPaletteOverlay != null) return super.onKeyShortcut(keyCode, event);
         if (handleEditorKeyCommand(keyCode, event)) return true;
         return super.onKeyShortcut(keyCode, event);
     }

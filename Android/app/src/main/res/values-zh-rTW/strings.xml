@@ -53,4 +53,14 @@
     <string name="dialog_btn_dont_save">不儲存</string>
     <string name="dialog_btn_done">完成</string>
     <string name="help_text">miu v%1$s\n\n[快速鍵]\nF1                  說明\nCtrl+N               新增\nCtrl+O               開啟\nCtrl+S/Shift+S       儲存/另存新檔\nCtrl+F/H             尋找/取代\nF3 / Shift+F3       尋找下一個/上一個\nCtrl+G               移至行\nCtrl+B               跳轉到匹配的括號\nCtrl+Z/Shift+Z       復原/重做\nCtrl+X/C/V           剪下/複製/貼上\nCtrl+Shift+K         刪除整行\nCtrl+U/Shift+U       轉換為大寫/小寫\nCtrl+/               切換註解\nAlt+Up/Down      上移/下移行\nAlt+Shift+Up/Down   向上/向下複製行\nCtrl+Alt+Up/Down    多重游標\nCtrl+D               選取單字 / 下一個相符項\nCtrl+A               全選\nAlt+拖曳 / Ctrl+Alt+Shift+方向鍵  矩形選取\nAlt+Z / Alt+P       自動換行 / 預覽\nCtrl+ + / - / 0      縮放 / 重設\n</string>
+    <string name="palette_title">命令面板</string>
+    <string name="palette_search">搜尋命令…  :行號</string>
+    <string name="palette_empty">沒有符合的命令</string>
+    <string name="palette_uppercase">轉為大寫</string>
+    <string name="palette_lowercase">轉為小寫</string>
+    <string name="palette_join_lines">合併行</string>
+    <string name="palette_trim_whitespace">移除行尾空白</string>
+    <string name="palette_zoom_in">放大</string>
+    <string name="palette_zoom_out">縮小</string>
+    <string name="palette_zoom_reset">重設縮放</string>
 </resources>

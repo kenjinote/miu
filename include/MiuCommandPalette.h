@@ -61,13 +61,16 @@ inline const CommandDescriptor* commandDescriptor(CommandId id) {
 namespace PaletteDetail {
 struct Text {
     std::array<uint32_t, 256> chars{};
+    std::array<uint16_t, 256> utf16Offsets{};
     size_t size = 0;
     explicit Text(std::string_view s) {
+        uint16_t utf16 = 0;
         for (size_t i = 0; i < s.size() && size < chars.size();) {
+            utf16Offsets[size] = utf16;
             unsigned char c = static_cast<unsigned char>(s[i++]);
             uint32_t cp = c;
             int more = c < 0x80 ? 0 : (c >= 0xc2 && c <= 0xdf ? 1 : (c >= 0xe0 && c <= 0xef ? 2 : (c >= 0xf0 && c <= 0xf4 ? 3 : -1)));
-            if (more < 0) { chars[size++] = 0xfffd; continue; }
+            if (more < 0) { chars[size++] = 0xfffd; ++utf16; continue; }
             if (more) {
                 cp &= (1u << (6 - more)) - 1;
                 bool valid = i + static_cast<size_t>(more) <= s.size();
@@ -77,9 +80,14 @@ struct Text {
                     else cp = (cp << 6) | (next & 63);
                 }
                 if (!valid) cp = 0xfffd;
-                else i += more;
+                else {
+                    i += more;
+                    if ((more == 1 && cp < 0x80) || (more == 2 && cp < 0x800) ||
+                        (more == 3 && cp < 0x10000) || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) cp = 0xfffd;
+                }
             }
             chars[size++] = cp;
+            utf16 += cp > 0xffff ? 2 : 1;
         }
     }
 };
@@ -96,13 +104,15 @@ inline int score(const Text& query, const Text& text, uint64_t* mask) {
         bool boundary = i == 0 || separator(text.chars[i - 1]) ||
             (text.chars[i] >= 'A' && text.chars[i] <= 'Z' && text.chars[i - 1] >= 'a' && text.chars[i - 1] <= 'z');
         score += 20 + (boundary ? 30 : 0) + (q && i == previous + 1 ? 18 : 0);
-        if (i < 64) matched |= uint64_t{1} << i;
+        size_t offset = text.utf16Offsets[i];
+        if (offset < 64) matched |= uint64_t{1} << offset;
+        if (text.chars[i] > 0xffff && offset + 1 < 64) matched |= uint64_t{1} << (offset + 1);
         previous = i;
         ++q;
     }
     if (q != query.size) return -1;
     if (mask) *mask = matched;
-    return score + (query.size == text.size ? 100 : 0) - static_cast<int>(text.size - query.size);
+    return std::max(0, score + (query.size == text.size ? 100 : 0) - static_cast<int>(text.size - query.size));
 }
 }
 inline int scoreFuzzyCommand(std::string_view query, std::string_view label,

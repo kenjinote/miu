@@ -53,4 +53,14 @@
     <string name="dialog_btn_dont_save">Discard</string>
     <string name="dialog_btn_done">Done</string>
     <string name="help_text">miu v%1$s\n\n[Sneltoetsen]\nF1                  Help\nCtrl+N               Nieuw\nCtrl+O               Openen\nCtrl+S/Shift+S       Opslaan / Opslaan als\nCtrl+F/H             Zoeken/Vervangen\nF3 / Shift+F3       Volgende/vorige zoeken\nCtrl+G               Ga naar regel\nCtrl+B               Ga naar bijbehorend haakje\nCtrl+Z/Shift+Z       Ongedaan maken/Opnieuw\nCtrl+X/C/V           Knippen/Kopiëren/Plakken\nCtrl+Shift+K         Regel verwijderen\nCtrl+U/Shift+U       Hoofdletters / Kleine letters\nCtrl+/               Opmerking in-/uitschakelen\nAlt+Up/Down      Regel verplaatsen\nAlt+Shift+Up/Down   Regel kopiëren\nCtrl+Alt+Up/Down    Multicursor\nCtrl+D               Woord selecteren / Volgende\nCtrl+A               Alles selecteren\nAlt+Drag / Ctrl+Alt+Shift+Pijlen  Rechthoekige selectie\nAlt+Z / Alt+P       Tekstterugloop / Voorbeeld\nCtrl+ + / - / 0      Zoomen / Herstellen\n</string>
+    <string name="palette_title">Opdrachtenpalet</string>
+    <string name="palette_search">Opdrachten zoeken…  :regel</string>
+    <string name="palette_empty">Geen overeenkomende opdrachten</string>
+    <string name="palette_uppercase">Hoofdletters</string>
+    <string name="palette_lowercase">Kleine letters</string>
+    <string name="palette_join_lines">Regels samenvoegen</string>
+    <string name="palette_trim_whitespace">Spaties aan regeleinden verwijderen</string>
+    <string name="palette_zoom_in">Inzoomen</string>
+    <string name="palette_zoom_out">Uitzoomen</string>
+    <string name="palette_zoom_reset">Zoom herstellen</string>
 </resources>

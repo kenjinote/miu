@@ -34,6 +34,8 @@ static void modelTests() {
     uint32_t mask=0;
     CHECK(MiuCore::scoreFuzzyCommand("jl","Join Lines","",&mask)>0 && mask==((1u<<0)|(1u<<5)),"initials highlight J and L");
     CHECK(MiuCore::scoreFuzzyCommand("zzq","Join Lines","",&mask)<0 && mask==0,"nonmatch has no stale highlight");
+    CHECK(MiuCore::scoreFuzzyCommand("😀w","😀 Wrap","",&mask)>=0 && mask==11,"highlight offsets use UTF-16 on all native UIs");
+    CHECK(MiuCore::scoreFuzzyCommand("a",std::string(200,'a'),"",&mask)>=0,"long matching labels are not discarded");
     expectFirst(p,":240",CommandId::GoToLine);
     CHECK(p.mode==MiuCore::PaletteMode::Line && p.line==240,"line prefix parsed");
     expectFirst(p,"42",CommandId::GoToLine);

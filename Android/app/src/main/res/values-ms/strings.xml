@@ -53,4 +53,14 @@
     <string name="dialog_btn_dont_save">Discard</string>
     <string name="dialog_btn_done">Done</string>
     <string name="help_text">miu v%1$s\n\n[Pintasan]\nF1                  Bantuan\nCtrl+N               Baharu\nCtrl+O               Buka\nCtrl+S/Shift+S       Simpan / Simpan Sebagai\nCtrl+F/H             Cari / Ganti\nF3 / Shift+F3       Cari Seterusnya / Sebelumnya\nCtrl+G               Pergi ke Baris\nCtrl+B               Lompat ke Kurungan Sepadan\nCtrl+Z/Shift+Z       Buat Asal / Buat Semula\nCtrl+X/C/V           Potong / Salin / Tampal\nCtrl+Shift+K         Padam Baris\nCtrl+U/Shift+U       HURUF BESAR / huruf kecil\nCtrl+/               Togol Komen\nAlt+Up/Down      Alih Baris\nAlt+Shift+Up/Down   Salin Baris\nCtrl+Alt+Up/Down    Berbilang Kursor\nCtrl+D               Pilih Perkataan / Seterusnya\nCtrl+A               Pilih Semua\nAlt+Seret / Ctrl+Alt+Shift+Anak Panah  Pilihan Lajur\nAlt+Z / Alt+P       Balut Perkataan / Pratonton\nCtrl+ + / - / 0      Zum / Tetapkan Semula\n</string>
+    <string name="palette_title">Palet Arahan</string>
+    <string name="palette_search">Cari arahan…  :baris</string>
+    <string name="palette_empty">Tiada arahan yang sepadan</string>
+    <string name="palette_uppercase">Huruf Besar</string>
+    <string name="palette_lowercase">Huruf Kecil</string>
+    <string name="palette_join_lines">Gabungkan Baris</string>
+    <string name="palette_trim_whitespace">Buang Ruang di Hujung Baris</string>
+    <string name="palette_zoom_in">Zum Masuk</string>
+    <string name="palette_zoom_out">Zum Keluar</string>
+    <string name="palette_zoom_reset">Tetapkan Semula Zum</string>
 </resources>

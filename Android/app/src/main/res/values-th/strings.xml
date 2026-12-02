@@ -53,4 +53,14 @@
     <string name="dialog_btn_dont_save">Discard</string>
     <string name="dialog_btn_done">Done</string>
     <string name="help_text">miu v%1$s\n\n[คีย์ลัด]\nF1                  วิธีใช้\nCtrl+N               สร้างใหม่\nCtrl+O               เปิดไฟล์\nCtrl+S/Shift+S       บันทึก / บันทึกเป็น\nCtrl+F/H             ค้นหา / แทนที่\nF3 / Shift+F3       ค้นหาถัดไป / ก่อนหน้า\nCtrl+G               ไปยังบรรทัด\nCtrl+B               ไปยังวงเล็บคู่กัน\nCtrl+Z/Shift+Z       เลิกทำ / ทำซ้ำ\nCtrl+X/C/V           ตัด / คัดลอก / วาง\nCtrl+Shift+K         ลบบรรทัด\nCtrl+U/Shift+U       ตัวพิมพ์ใหญ่ / เล็ก\nCtrl+/               สลับคอมเมนต์\nAlt+Up/Down      ย้ายบรรทัด\nAlt+Shift+Up/Down   ทำซ้ำบรรทัด\nCtrl+Alt+Up/Down    หลายเคอร์เซอร์\nCtrl+D               เลือกคำ / รายการถัดไป\nCtrl+A               เลือกทั้งหมด\nAlt+Drag / Ctrl+Alt+Shift+Arrows  เลือกแบบคอลัมน์\nAlt+Z / Alt+P       ตัดคำ / ดูตัวอย่าง\nCtrl+ + / - / 0      ซูม / รีเซ็ตการซูม\n</string>
+    <string name="palette_title">ชุดคำสั่ง</string>
+    <string name="palette_search">ค้นหาคำสั่ง…  :บรรทัด</string>
+    <string name="palette_empty">ไม่พบคำสั่งที่ตรงกัน</string>
+    <string name="palette_uppercase">ตัวพิมพ์ใหญ่</string>
+    <string name="palette_lowercase">ตัวพิมพ์เล็ก</string>
+    <string name="palette_join_lines">รวมบรรทัด</string>
+    <string name="palette_trim_whitespace">ลบช่องว่างท้ายบรรทัด</string>
+    <string name="palette_zoom_in">ขยาย</string>
+    <string name="palette_zoom_out">ย่อ</string>
+    <string name="palette_zoom_reset">รีเซ็ตการซูม</string>
 </resources>

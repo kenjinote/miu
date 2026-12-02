@@ -64,6 +64,17 @@ ARM64クロスコンパイルはコンパイル検証のみです。x64ホスト
 自動テストは共通モデルと編集結果を検証します。実OSのIME候補窓、変換確定/取消の
 イベント順、タッチ、画面回転、フォーカス復帰は、各OSの実画面で別途確認する対象です。
 新規コマンド名は英語・日本語を収録し、既存機能名には利用可能なOS別翻訳を使用します。
+Androidのパレット文言は既存の全対応言語に収録しています。
+
+Android CIではAPI 35のエミュレーターで `CommandPaletteTest` も実行します。
+実際のEditText/InputConnectionとJNIを通して、変換中のEnter/Esc、検索による文書の
+不変性、ショートカットの分離、行移動、行結合、空白除去、Undo/Redo、MRU、繰り返し開閉を
+検証します。これはIMEの変換中状態を自動生成する試験であり、各ベンダーのIME候補窓を
+人が操作する試験とは別です。端末接続時には `Android/` で以下を実行できます。
+
+```sh
+./gradlew connectedDebugAndroidTest
+```
 
 `.github/workflows/cross-platform-ci.yml` はPR、main/masterへのpush、手動実行に対応し、
 以下を検証します。

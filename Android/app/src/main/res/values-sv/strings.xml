@@ -53,4 +53,14 @@
     <string name="dialog_btn_dont_save">Discard</string>
     <string name="dialog_btn_done">Done</string>
     <string name="help_text">miu v%1$s\n\n[Kortkommandon]\nF1                  Hjälp\nCtrl+N               Ny\nCtrl+O               Öppna\nCtrl+S/Shift+S       Spara / Spara som\nCtrl+F/H             Sök / Ersätt\nF3 / Shift+F3       Sök nästa / föregående\nCtrl+G               Gå till rad\nCtrl+B               Hoppa till matchande parentes\nCtrl+Z/Shift+Z       Ångra / Gör om\nCtrl+X/C/V           Klipp ut / Kopiera / Klistra in\nCtrl+Shift+K         Ta bort rad\nCtrl+U/Shift+U       VERSALER / gemener\nCtrl+/               Växla kommentar\nAlt+Up/Down      Flytta rad\nAlt+Shift+Up/Down   Duplicera rad\nCtrl+Alt+Up/Down    Multimarkör\nCtrl+D               Markera ord / nästa\nCtrl+A               Markera allt\nAlt+Dra / Ctrl+Alt+Shift+Pilar  Kolumnmarkering\nAlt+Z / Alt+P       Radbrytning / Förhandsgranska\nCtrl+ + / - / 0      Zooma / Återställ\n</string>
+    <string name="palette_title">Kommandopalett</string>
+    <string name="palette_search">Sök efter kommandon…  :rad</string>
+    <string name="palette_empty">Inga matchande kommandon</string>
+    <string name="palette_uppercase">Versaler</string>
+    <string name="palette_lowercase">Gemener</string>
+    <string name="palette_join_lines">Sammanfoga rader</string>
+    <string name="palette_trim_whitespace">Ta bort avslutande blanksteg</string>
+    <string name="palette_zoom_in">Zooma in</string>
+    <string name="palette_zoom_out">Zooma ut</string>
+    <string name="palette_zoom_reset">Återställ zoom</string>
 </resources>

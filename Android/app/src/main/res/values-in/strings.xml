@@ -53,4 +53,14 @@
     <string name="dialog_btn_dont_save">Jangan Simpan</string>
     <string name="dialog_btn_done">Selesai</string>
     <string name="help_text">miu v%1$s\n\n[Pintasan]\nF1                  Bantuan\nCtrl+N               Baru\nCtrl+O               Buka\nCtrl+S/Shift+S       Simpan / Simpan Sebagai\nCtrl+F/H             Cari/Ganti\nF3 / Shift+F3       Cari Berikutnya/Sebelumnya\nCtrl+G               Buka Baris\nCtrl+B               Lompat ke tanda kurung pasangannya\nCtrl+Z/Shift+Z       Urungkan/Ulangi\nCtrl+X/C/V           Potong/Salin/Tempel\nCtrl+Shift+K         Hapus Baris\nCtrl+U/Shift+U       HURUF BESAR / huruf kecil\nCtrl+/               Alihkan Komentar\nAlt+Up/Down      Pindahkan Baris\nAlt+Shift+Up/Down   Duplikasi Baris\nCtrl+Alt+Up/Down    Multi-Kursor\nCtrl+D               Pilih Kata / Berikutnya\nCtrl+A               Pilih Semua\nAlt+Tarik / Ctrl+Alt+Shift+Panah  Pilihan Kolom\nAlt+Z / Alt+P       Bungkus Teks / Pratinjau\nCtrl+ + / - / 0      Zoom / Atur Ulang\n</string>
+    <string name="palette_title">Palet Perintah</string>
+    <string name="palette_search">Cari perintah…  :baris</string>
+    <string name="palette_empty">Tidak ada perintah yang cocok</string>
+    <string name="palette_uppercase">Huruf Besar</string>
+    <string name="palette_lowercase">Huruf Kecil</string>
+    <string name="palette_join_lines">Gabungkan Baris</string>
+    <string name="palette_trim_whitespace">Hapus Spasi di Akhir Baris</string>
+    <string name="palette_zoom_in">Perbesar</string>
+    <string name="palette_zoom_out">Perkecil</string>
+    <string name="palette_zoom_reset">Atur Ulang Zoom</string>
 </resources>

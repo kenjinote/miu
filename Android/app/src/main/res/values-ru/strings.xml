@@ -53,4 +53,14 @@
     <string name="dialog_btn_dont_save">Не сохранять</string>
     <string name="dialog_btn_done">Готово</string>
     <string name="help_text">miu v%1$s\n\n[Горячие клавиши]\nF1                  Справка\nCtrl+N               Создать\nCtrl+O               Открыть\nCtrl+S/Shift+S       Сохранить / Сохранить как\nCtrl+F/H             Найти/Заменить\nF3 / Shift+F3       Найти далее/назад\nCtrl+G               Перейти к строке\nCtrl+B               Перейти к парной скобке\nCtrl+Z/Shift+Z       Отменить/Повторить\nCtrl+X/C/V           Вырезать/Копировать/Вставить\nCtrl+Shift+K         Удалить строку\nCtrl+U/Shift+U       ВЕРХНИЙ / нижний регистр\nCtrl+/               Комментарий\nAlt+Up/Down      Переместить строку\nAlt+Shift+Up/Down   Копировать строку\nCtrl+Alt+Up/Down    Мультикурсор\nCtrl+D               Выделить слово / след.\nCtrl+A               Выделить все\nAlt+Drag / Ctrl+Alt+Shift+Стрелки  Прямоугольное выделение\nAlt+Z / Alt+P       Перенос слов / Просмотр\nCtrl+ + / - / 0      Масштаб / Сброс\n</string>
+    <string name="palette_title">Палитра команд</string>
+    <string name="palette_search">Поиск команд…  :строка</string>
+    <string name="palette_empty">Подходящих команд нет</string>
+    <string name="palette_uppercase">Верхний регистр</string>
+    <string name="palette_lowercase">Нижний регистр</string>
+    <string name="palette_join_lines">Объединить строки</string>
+    <string name="palette_trim_whitespace">Удалить пробелы в конце строк</string>
+    <string name="palette_zoom_in">Увеличить</string>
+    <string name="palette_zoom_out">Уменьшить</string>
+    <string name="palette_zoom_reset">Сбросить масштаб</string>
 </resources>

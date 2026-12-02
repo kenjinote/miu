@@ -53,4 +53,14 @@
     <string name="dialog_btn_dont_save">Não salvar</string>
     <string name="dialog_btn_done">Concluir</string>
     <string name="help_text">miu v%1$s\n\n[Atalhos]\nF1                  Ajuda\nCtrl+N               Novo\nCtrl+O               Abrir\nCtrl+S/Shift+S       Salvar / Salvar Como\nCtrl+F/H             Localizar/Substituir\nF3 / Shift+F3       Localizar Próximo/Anterior\nCtrl+G               Ir Para a Linha\nCtrl+B               Ir para o parêntese correspondente\nCtrl+Z/Shift+Z       Desfazer/Refazer\nCtrl+X/C/V           Recortar/Copiar/Colar\nCtrl+Shift+K         Excluir Linha\nCtrl+U/Shift+U       Maiúsculas / Minúsculas\nCtrl+/               Alternar Comentário\nAlt+Up/Down      Mover Linha\nAlt+Shift+Up/Down   Copiar Linha\nCtrl+Alt+Up/Down    Multicursor\nCtrl+D               Selecionar Palavra / Próxima\nCtrl+A               Selecionar Tudo\nAlt+Arrastar / Ctrl+Alt+Shift+Setas  Seleção Retangular\nAlt+Z / Alt+P       Quebra de Linha / Prévia\nCtrl+ + / - / 0      Zoom / Redefinir\n</string>
+    <string name="palette_title">Paleta de comandos</string>
+    <string name="palette_search">Pesquisar comandos…  :linha</string>
+    <string name="palette_empty">Nenhum comando correspondente</string>
+    <string name="palette_uppercase">Maiúsculas</string>
+    <string name="palette_lowercase">Minúsculas</string>
+    <string name="palette_join_lines">Unir linhas</string>
+    <string name="palette_trim_whitespace">Remover espaços no final</string>
+    <string name="palette_zoom_in">Ampliar</string>
+    <string name="palette_zoom_out">Reduzir</string>
+    <string name="palette_zoom_reset">Redefinir zoom</string>
 </resources>

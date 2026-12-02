@@ -53,4 +53,14 @@
     <string name="dialog_btn_dont_save">Discard</string>
     <string name="dialog_btn_done">Done</string>
     <string name="help_text">miu v%1$s\n\n[Phím tắt]\nF1                  Trợ giúp\nCtrl+N               Mới\nCtrl+O               Mở\nCtrl+S/Shift+S       Lưu / Lưu dưới dạng\nCtrl+F/H             Tìm/Thay thế\nF3 / Shift+F3       Tìm tiếp/Trước\nCtrl+G               Đi đến dòng\nCtrl+B               Đến dấu ngoặc khớp\nCtrl+Z/Shift+Z       Hoàn tác/Làm lại\nCtrl+X/C/V           Cắt/Sao chép/Dán\nCtrl+Shift+K         Xóa dòng\nCtrl+U/Shift+U       Chữ hoa / Chữ thường\nCtrl+/               Bật/Tắt ghi chú\nAlt+Up/Down      Di chuyển dòng\nAlt+Shift+Up/Down   Sao chép dòng\nCtrl+Alt+Up/Down    Nhiều con trỏ\nCtrl+D               Chọn từ / Tiếp theo\nCtrl+A               Chọn tất cả\nAlt+Kéo / Ctrl+Alt+Shift+Mũi tên  Chọn vùng khối\nAlt+Z / Alt+P       Tự xuống dòng / Xem trước\nCtrl+ + / - / 0      Thu phóng / Đặt lại\n</string>
+    <string name="palette_title">Bảng lệnh</string>
+    <string name="palette_search">Tìm lệnh…  :dòng</string>
+    <string name="palette_empty">Không có lệnh phù hợp</string>
+    <string name="palette_uppercase">Chữ hoa</string>
+    <string name="palette_lowercase">Chữ thường</string>
+    <string name="palette_join_lines">Nối dòng</string>
+    <string name="palette_trim_whitespace">Xóa khoảng trắng cuối dòng</string>
+    <string name="palette_zoom_in">Phóng to</string>
+    <string name="palette_zoom_out">Thu nhỏ</string>
+    <string name="palette_zoom_reset">Đặt lại mức thu phóng</string>
 </resources>
