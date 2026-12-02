@@ -1,4 +1,4 @@
-#include "EditorCore.h"
+#include "../../tests/unit/editor_test_support.h"
 #include <cassert>
 #include <iostream>
 #include <random>
@@ -37,7 +37,7 @@ static void verifyLineStartsInvariant(Editor& ed) {
 
 static void testPhase1PieceTableAndFastLineStarts() {
     std::cout << "--- Running Phase 1.1: PieceTable & Fast LineStarts ---" << std::endl;
-    Editor ed;
+    TestEditor ed;
     ed.initGraphics();
     ed.newFile();
 
@@ -69,7 +69,7 @@ static void testPhase1FastSearchReplaceAndReDoS() {
     CHECK(isSafeUserRegex("([a-z]+)*") == false, "Nested quantifier ([a-z]+)* blocked by ReDoS guard");
     CHECK(isSafeUserRegex(std::string(1200, 'a')) == false, "Overlong regex blocked by ReDoS guard");
 
-    Editor ed;
+    TestEditor ed;
     ed.initGraphics();
     ed.newFile();
     std::string doc;
@@ -107,7 +107,7 @@ static void testPhase1FastSearchReplaceAndReDoS() {
 
 static void testPhase1Utf16MapAndScrollBarFix() {
     std::cout << "--- Running Phase 1.3 & 1.4: Visible UTF-16 Map & v1.0.44 ScrollBar Fix ---" << std::endl;
-    Editor ed;
+    TestEditor ed;
     ed.initGraphics();
     ed.newFile();
     float viewW = 800.0f, viewH = 600.0f;
@@ -156,7 +156,7 @@ static void testPhase1Utf16MapAndScrollBarFix() {
 
 static void testPhase1SoftWrapBracketsEmojiAndEditing() {
     std::cout << "--- Running Phase 1.6 - 1.9: Soft Wrap, Bracket Match, Emoji Graphemes, Editing ---" << std::endl;
-    Editor ed;
+    TestEditor ed;
     ed.initGraphics();
     ed.newFile();
     float viewW = 240.0f, viewH = 400.0f;
@@ -258,7 +258,7 @@ static void testPhase1SoftWrapBracketsEmojiAndEditing() {
 
 static void testPhase2SyntaxAll49CategoriesCommentAndEmmet() {
     std::cout << "--- Running Phase 2: All 49 Syntax Categories, Comment Toggle, Emmet ---" << std::endl;
-    Editor ed;
+    TestEditor ed;
     ed.initGraphics();
 
     const std::vector<std::string> sampleFiles = {
@@ -341,7 +341,7 @@ static void testPhase2SyntaxAll49CategoriesCommentAndEmmet() {
 
 static void testPhase3PreviewPeleAndLatex() {
     std::cout << "--- Running Phase 3: Live Preview, GFM Markdown, Pele 30 Diagrams, LaTeX Math, Task Toggle ---" << std::endl;
-    Editor ed;
+    TestEditor ed;
     ed.initGraphics();
     ed.newFile();
     ed.loadSyntaxForExtension("README.md");
@@ -410,12 +410,12 @@ static void testPhase3PreviewPeleAndLatex() {
 
 static void testPhase4ViewStateRecentFilesAndEncodings() {
     std::cout << "--- Running Phase 4: ViewState Persistence, Recent Files, External Mod, CED Encodings ---" << std::endl;
-    std::string tempDir = (std::filesystem::temp_directory_path() / "miu_macos_test_appdata").string();
+    std::string tempDir = (miu_test::tempRoot() / "miu_macos_test_appdata").string();
     std::filesystem::create_directories(tempDir);
     std::string testFilePath = tempDir + "/sample_test.py";
 
     {
-        Editor ed;
+        TestEditor ed;
         ed.customAppSupportDir = tempDir;
         ed.initGraphics();
         ed.newFile();
@@ -430,7 +430,7 @@ static void testPhase4ViewStateRecentFilesAndEncodings() {
     }
 
     {
-        Editor ed2;
+        TestEditor ed2;
         ed2.customAppSupportDir = tempDir;
         ed2.initGraphics();
         CHECK(ed2.openFileFromPath(testFilePath) == true, "Reopened sample_test.py");
@@ -457,7 +457,7 @@ static void testPhase4ViewStateRecentFilesAndEncodings() {
         ofs.write((const char*)sjisBytes, sizeof(sjisBytes));
     }
     {
-        Editor edSjis;
+        TestEditor edSjis;
         edSjis.customAppSupportDir = tempDir;
         edSjis.initGraphics();
         CHECK(edSjis.openFileFromPath(sjisPath) == true, "Opened Shift_JIS file");
@@ -469,7 +469,7 @@ static void testPhase4ViewStateRecentFilesAndEncodings() {
 
 static void testPhase5RandomStressTest600Steps() {
     std::cout << "--- Running Phase 5: 600-Step Random Editing + Full Undo/Redo Stress Test ---" << std::endl;
-    Editor ed;
+    TestEditor ed;
     ed.initGraphics();
     ed.newFile();
     ed.loadSyntaxForExtension("stress.cpp");
@@ -548,8 +548,8 @@ static void testPhase5RandomStressTest600Steps() {
 
 static void testParityEdgeCases() {
     std::cout << "--- Running Parity Edge Cases: UTF-16LE/BE Save, Whole-Line Copy/Paste, Overwrite Mode & Soft-Wrap SubLine Scroll ---" << std::endl;
-    Editor ed;
-    std::string tempDir = (std::filesystem::temp_directory_path() / "miu_macos_test_appdata").string();
+    TestEditor ed;
+    std::string tempDir = (miu_test::tempRoot() / "miu_macos_test_appdata").string();
     std::filesystem::create_directories(tempDir);
     ed.customAppSupportDir = tempDir;
     float viewW = 240.0f, viewH = 120.0f;
@@ -786,10 +786,10 @@ static void testParityEdgeCases() {
 
 static void testPhase6EncodingsNewlinesRectCursorSearch() {
     std::cout << "--- Running Phase 6: Comprehensive Encodings, CR/CRLF/LF Line Endings, Syntax, Rect Select, Cursor, Search/Replace ---" << std::endl;
-    std::string tempDir = (std::filesystem::temp_directory_path() / "miu_macos_test_phase6").string();
+    std::string tempDir = (miu_test::tempRoot() / "miu_macos_test_phase6").string();
     std::filesystem::create_directories(tempDir);
 
-    Editor ed;
+    TestEditor ed;
     ed.customAppSupportDir = tempDir;
     ed.initGraphics();
     float viewW = 600.0f, viewH = 400.0f;
@@ -1210,7 +1210,7 @@ static void testPhase6EncodingsNewlinesRectCursorSearch() {
 
 static void testPhase7LispSyntaxAndCommentToggle() {
     std::cout << "--- Running Phase 7: Exhaustive Lisp Family Syntax Highlighting & Comment Toggle (;) ---" << std::endl;
-    Editor ed;
+    TestEditor ed;
     ed.initGraphics();
 
     // 1. Test all 21 Lisp extensions and dotfiles (case-insensitive + full paths)
@@ -1512,7 +1512,7 @@ static void testPhase7LispSyntaxAndCommentToggle() {
 void testPhase8AssemblyAndNewSyntaxCategories() {
     std::cout << "=== Phase 8: Assembly & 15 New Syntax Categories (kSyntax50..kSyntax64) + Additional Extensions ===" << std::endl;
 
-    Editor ed;
+    TestEditor ed;
     auto isColor = [](const SyntaxColor& a, const SyntaxColor& b) {
         return std::abs(a.r - b.r) < 0.02f && std::abs(a.g - b.g) < 0.02f &&
                std::abs(a.b - b.b) < 0.02f && std::abs(a.a - b.a) < 0.02f;
@@ -1761,7 +1761,7 @@ void testPhase8AssemblyAndNewSyntaxCategories() {
 
 static void testPhase9UnsavedHtmlSnippetCspParityAndSaveRefresh() {
     std::cout << "--- Running Phase 9: Unsaved HTML Snippet, CSP Parity & Save Refresh ---" << std::endl;
-    Editor ed;
+    TestEditor ed;
     ed.initGraphics();
 
     // 1. Unsaved scratchpad buffer with <canvas>...</canvas><script>...</script> (including #, ||, $)
@@ -1854,7 +1854,7 @@ static void testPhase9UnsavedHtmlSnippetCspParityAndSaveRefresh() {
     // 4. macOS saveFile() live preview immediate refresh when saving untitled buffer as .html
     {
         namespace fs = std::filesystem;
-        fs::path tmpHtml = fs::temp_directory_path() / "miu_phase9_save_refresh_test.html";
+        fs::path tmpHtml = miu_test::tempRoot() / "miu_phase9_save_refresh_test.html";
         std::error_code ec;
         fs::remove(tmpHtml, ec);
 

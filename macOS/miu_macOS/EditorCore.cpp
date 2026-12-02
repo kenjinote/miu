@@ -22,6 +22,8 @@
 #else
 #include <fcntl.h>
 #include <unistd.h>
+#include <sys/mman.h>
+#include "EditorCorePosix.h"
 #endif
 
 #if defined(__AVX2__)
@@ -250,6 +252,7 @@ static std::string Utf8ToLocal(const std::string& utf8, CFStringEncoding encodin
 }
 #else
 // Cross-platform Windows implementation for automated test suite
+#if defined(_WIN32)
 std::string WToUTF8(const std::wstring& w) {
     if (w.empty()) return "";
     int sz = WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), nullptr, 0, nullptr, nullptr);
@@ -268,6 +271,7 @@ std::wstring UTF8ToW(const std::string& s) {
     return res;
 }
 
+#endif
 static uint32_t MapCedEncodingToWinCodePage(Encoding enc) {
     switch (enc) {
         case JAPANESE_SHIFT_JIS:
@@ -282,7 +286,9 @@ static uint32_t MapCedEncodingToWinCodePage(Encoding enc) {
         case CHINESE_GB:
         case GBK:
         case HZ_GB_2312:
-        case ISO_2022_CN:          return 936;
+        case ISO_2022_CN:
+        // CED can classify mixed two/four-byte GB18030 text as GBK. Match the
+        // Apple decoder's GB18030 superset so supplementary characters survive.
         case GB18030:              return 54936;
         case CHINESE_BIG5:
         case CHINESE_BIG5_CP950:
@@ -316,10 +322,11 @@ static uint32_t MapCedEncodingToWinCodePage(Encoding enc) {
         case ISO_8859_13:          return 28603;
         case MSFT_CP874:
         case ISO_8859_11:          return 874;
-        default:                   return CP_UTF8;
+        default:                   return 65001;
     }
 }
 
+#if defined(_WIN32)
 static std::string LocalToUtf8(const char* data, size_t len, uint32_t codePage) {
     if (len == 0) return "";
     if (codePage == CP_UTF8) return SanitizeUtf8(data, len);
@@ -359,7 +366,9 @@ static std::string Utf8ToLocal(const std::string& utf8, uint32_t codePage, bool*
     SetLastError(0);
     int sz = WideCharToMultiByte(codePage, flags, w.data(), (int)w.size(), nullptr, 0, nullptr, &usedDefault);
     bool supportsUsedDefault = true;
-    if (sz <= 0 && GetLastError() == ERROR_INVALID_FLAGS) {
+    const DWORD conversionError = sz <= 0 ? GetLastError() : ERROR_SUCCESS;
+    // Stateful encodings can reject the default-character pointer before checking flags.
+    if (sz <= 0 && (conversionError == ERROR_INVALID_FLAGS || conversionError == ERROR_INVALID_PARAMETER)) {
         supportsUsedDefault = false;
         flags = 0;
         sz = WideCharToMultiByte(codePage, 0, w.data(), (int)w.size(), nullptr, 0, nullptr, nullptr);
@@ -370,7 +379,11 @@ static std::string Utf8ToLocal(const std::string& utf8, uint32_t codePage, bool*
     }
     std::string res((size_t)sz, '\0');
     usedDefault = FALSE;
-    WideCharToMultiByte(codePage, flags, w.data(), (int)w.size(), res.data(), sz, nullptr, supportsUsedDefault ? &usedDefault : nullptr);
+    if (WideCharToMultiByte(codePage, flags, w.data(), (int)w.size(), res.data(), sz,
+                            nullptr, supportsUsedDefault ? &usedDefault : nullptr) != sz) {
+        if (outLossless) *outLossless = false;
+        return "";
+    }
     if (outLossless) {
         if (!validUtf8) {
             *outLossless = false;
@@ -383,10 +396,11 @@ static std::string Utf8ToLocal(const std::string& utf8, uint32_t codePage, bool*
     return res;
 }
 #endif
+#endif
 
 bool MappedFile::open(const char* path) {
     close();
-#if defined(__APPLE__)
+#if !defined(_WIN32)
     if (!path || !*path) return false;
     int openFlags = O_RDONLY | O_NONBLOCK;
 #ifdef O_CLOEXEC
@@ -524,7 +538,7 @@ bool MappedFile::open(const char* path) {
 }
 
 void MappedFile::close() {
-#if defined(__APPLE__)
+#if !defined(_WIN32)
     if (!winFallbackBuf.empty()) {
         winFallbackBuf.clear();
         winFallbackBuf.shrink_to_fit();
@@ -5328,12 +5342,21 @@ std::string Editor::getAppSupportDir() const {
     std::string dir = appSupDir + "/miu";
     mkdir(dir.c_str(), 0755);
     return dir;
-#else
+#elif defined(_WIN32)
     char tmpPath[MAX_PATH] = { 0 };
     GetTempPathA(MAX_PATH, tmpPath);
     std::string dir = std::string(tmpPath) + "miu_appdata";
     _mkdir(dir.c_str());
     return dir;
+#else
+    const char* xdg = getenv("XDG_DATA_HOME");
+    const char* userHome = getenv("HOME");
+    std::filesystem::path base = xdg && *xdg ? xdg :
+        (userHome && *userHome ? std::string(userHome) + "/.local/share" : "/tmp");
+    auto dir = base / "miu";
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    return dir.string();
 #endif
 }
 

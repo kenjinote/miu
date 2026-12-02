@@ -1,0 +1,130 @@
+name: Cross-platform C++ tests and native builds
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cross-platform-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core-unit-tests:
+    name: Core / ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: MSVC x64, os: windows-2025-vs2026, simd: native}
+          - {name: MSVC x64 scalar, os: windows-2025-vs2026, simd: scalar}
+          - {name: MSVC x64 AVX2, os: windows-2025-vs2026, simd: avx2}
+          - {name: AppleClang ARM64 NEON, os: macos-15, simd: native}
+          - {name: AppleClang ARM64 scalar, os: macos-15, simd: scalar}
+          - {name: GCC x64, os: ubuntu-24.04, cxx: g++, simd: native}
+          - {name: GCC x64 scalar, os: ubuntu-24.04, cxx: g++, simd: scalar}
+          - {name: GCC x64 AVX2, os: ubuntu-24.04, cxx: g++, simd: avx2}
+          - {name: Clang x64, os: ubuntu-24.04, cxx: clang++, simd: native}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Configure and build (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./tests/enter_msvc.ps1
+          $options = @()
+          if ('${{ matrix.simd }}' -eq 'scalar') { $options += '-DMIU_TEST_SCALAR=ON' }
+          if ('${{ matrix.simd }}' -eq 'avx2') { $options += '-DMIU_TEST_AVX2=ON' }
+          cmake -S tests -B build_tests -G Ninja -DCMAKE_BUILD_TYPE=Release @options
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build_tests --parallel 2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Configure and build (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          TEST_CXX: ${{ matrix.cxx }}
+          TEST_SIMD: ${{ matrix.simd }}
+        run: |
+          options=()
+          if [[ -n "$TEST_CXX" ]]; then options+=("-DCMAKE_CXX_COMPILER=$TEST_CXX"); fi
+          if [[ "$TEST_SIMD" == scalar ]]; then options+=(-DMIU_TEST_SCALAR=ON); fi
+          if [[ "$TEST_SIMD" == avx2 ]]; then options+=(-DMIU_TEST_AVX2=ON); fi
+          cmake -S tests -B build_tests -DCMAKE_BUILD_TYPE=Release "${options[@]}"
+          cmake --build build_tests --parallel 2
+      - name: Run regression tests
+        run: ctest --test-dir build_tests -C Release --output-on-failure --output-junit results.xml
+      - name: Preserve test results and rendered fixtures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tests-${{ matrix.name }}
+          path: |
+            build_tests/results.xml
+            build_tests/Testing/Temporary/LastTest.log
+            build_tests/rendered/
+
+  windows-arm64-compile:
+    name: MSVC ARM64 cross-compile
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Cross-compile the complete C++ test suite
+        shell: pwsh
+        run: |
+          ./tests/enter_msvc.ps1 -Architecture arm64
+          cmake -S tests -B build_tests -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=ARM64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build_tests --parallel 2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  windows-release-build:
+    name: Windows x64 Release and source encoding
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify UTF-16LE source and build native application
+        shell: pwsh
+        run: |
+          ./tests/enter_msvc.ps1
+          python tests/verify_source_encoding.py Source.cpp
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          msbuild miu.sln /m /p:Configuration=Release /p:Platform=x64 /p:OutDir=out/ci-windows/ /p:IntDir=out/ci-windows-obj/
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  apple-unsigned-verify:
+    name: macOS and iOS unsigned builds
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate localized strings and entitlements
+        run: plutil -lint macOS/*.lproj/Localizable.strings macOS/miu_macOS/miu_macOS.entitlements
+      - name: Build CED for macOS Universal and iOS ARM64
+        run: sh macOS/ci_scripts/ci_post_clone.sh
+      - name: Build native applications without signing or publishing
+        run: |
+          for target in miu_macOS miu_iOS; do
+            sdk=macosx
+            if [ "$target" = miu_iOS ]; then sdk=iphoneos; fi
+            xcodebuild -project macOS/miu.xcodeproj -target "$target" -sdk "$sdk" \
+              -configuration Release CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGNING_ALLOWED=NO build
+          done

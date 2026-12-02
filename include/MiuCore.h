@@ -7,15 +7,16 @@
 #include <cstring>
 #include <cctype>
 #include <climits>
+#include <regex>
 
-#if defined(__AVX2__)
+#if !defined(MIU_CORE_FORCE_SCALAR) && (defined(__AVX2__))
 #include <immintrin.h>
-#elif defined(_M_X64) || defined(_M_AMD64) || defined(__SSE2__)
+#elif !defined(MIU_CORE_FORCE_SCALAR) && (defined(_M_X64) || defined(_M_AMD64) || defined(__SSE2__))
 #include <emmintrin.h>
 #if defined(_MSC_VER)
 #include <intrin.h>
 #endif
-#elif defined(__ARM_NEON) || defined(__ARM_NEON__) || defined(_M_ARM64)
+#elif !defined(MIU_CORE_FORCE_SCALAR) && (defined(__ARM_NEON) || defined(__ARM_NEON__) || defined(_M_ARM64))
 #if defined(_MSC_VER) && defined(_M_ARM64)
 #include <arm64_neon.h>
 #include <intrin.h>
@@ -33,18 +34,18 @@ namespace MiuCore {
 inline bool IsValidUtf8(const char* buf, size_t len) noexcept {
     if (!buf || len == 0) return true;
     size_t i = 0;
-#if defined(__AVX2__)
+#if !defined(MIU_CORE_FORCE_SCALAR) && (defined(__AVX2__))
     const __m256i vZero = _mm256_setzero_si256();
     const __m256i vEsc  = _mm256_set1_epi8(0x1B);
-#elif defined(_M_X64) || defined(_M_AMD64) || defined(__SSE2__)
+#elif !defined(MIU_CORE_FORCE_SCALAR) && (defined(_M_X64) || defined(_M_AMD64) || defined(__SSE2__))
     const __m128i vZero = _mm_setzero_si128();
     const __m128i vEsc  = _mm_set1_epi8(0x1B);
-#elif defined(__ARM_NEON) || defined(__ARM_NEON__) || defined(_M_ARM64)
+#elif !defined(MIU_CORE_FORCE_SCALAR) && (defined(__ARM_NEON) || defined(__ARM_NEON__) || defined(_M_ARM64))
     const int8x16_t vZeroS8 = vdupq_n_s8(0);
     const uint8x16_t vEsc   = vdupq_n_u8(0x1B);
 #endif
     while (i < len) {
-#if defined(__AVX2__)
+#if !defined(MIU_CORE_FORCE_SCALAR) && (defined(__AVX2__))
         if (i + 32 <= len) {
             __m256i chunk = _mm256_loadu_si256((const __m256i*)(buf + i));
             uint32_t special = (uint32_t)_mm256_movemask_epi8(chunk) |
@@ -62,7 +63,7 @@ inline bool IsValidUtf8(const char* buf, size_t len) noexcept {
 #endif
             i += (size_t)tz;
         }
-#elif defined(_M_X64) || defined(_M_AMD64) || defined(__SSE2__)
+#elif !defined(MIU_CORE_FORCE_SCALAR) && (defined(_M_X64) || defined(_M_AMD64) || defined(__SSE2__))
         if (i + 16 <= len) {
             __m128i chunk = _mm_loadu_si128((const __m128i*)(buf + i));
             uint32_t special = (uint32_t)_mm_movemask_epi8(chunk) |
@@ -80,7 +81,7 @@ inline bool IsValidUtf8(const char* buf, size_t len) noexcept {
 #endif
             i += (size_t)tz;
         }
-#elif (defined(__ARM_NEON) || defined(__ARM_NEON__) || defined(_M_ARM64)) && !(defined(__BYTE_ORDER__) && defined(__ORDER_BIG_ENDIAN__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
+#elif !defined(MIU_CORE_FORCE_SCALAR) && ((defined(__ARM_NEON) || defined(__ARM_NEON__) || defined(_M_ARM64)) && !(defined(__BYTE_ORDER__) && defined(__ORDER_BIG_ENDIAN__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__))
         if (i + 16 <= len) {
             uint8x16_t chunk = vld1q_u8((const uint8_t*)(buf + i));
             uint8x16_t nonPos = vcleq_s8(vreinterpretq_s8_u8(chunk), vZeroS8);
@@ -780,7 +781,7 @@ inline void scanPieceTableLineStartsSIMD(const PieceTable& pt, std::vector<size_
             prevEndedWithCR = false;
         }
 
-#if defined(__AVX2__)
+#if !defined(MIU_CORE_FORCE_SCALAR) && (defined(__AVX2__))
         const __m256i vLF = _mm256_set1_epi8('\n');
         const __m256i vCR = _mm256_set1_epi8('\r');
         while (ptr + 32 <= end) {
@@ -808,7 +809,7 @@ inline void scanPieceTableLineStartsSIMD(const PieceTable& pt, std::vector<size_
             }
             break; // Fall through to scalar for CR/CRLF handling in this chunk
         }
-#elif defined(_M_X64) || defined(_M_AMD64) || defined(__SSE2__)
+#elif !defined(MIU_CORE_FORCE_SCALAR) && (defined(_M_X64) || defined(_M_AMD64) || defined(__SSE2__))
         const __m128i vLF = _mm_set1_epi8('\n');
         const __m128i vCR = _mm_set1_epi8('\r');
         while (ptr + 16 <= end) {
@@ -835,7 +836,7 @@ inline void scanPieceTableLineStartsSIMD(const PieceTable& pt, std::vector<size_
             }
             break;
         }
-#elif defined(__ARM_NEON) || defined(__ARM_NEON__)
+#elif !defined(MIU_CORE_FORCE_SCALAR) && (defined(__ARM_NEON) || defined(__ARM_NEON__))
         const uint8x16_t vLF = vdupq_n_u8('\n');
         const uint8x16_t vCR = vdupq_n_u8('\r');
         while (ptr + 16 <= end) {
@@ -2855,7 +2856,7 @@ inline size_t findSubstringInRange(
             return std::string::npos;
         }
         size_t p = from;
-#if defined(__AVX2__)
+#if !defined(MIU_CORE_FORCE_SCALAR) && (defined(__AVX2__))
         const __m256i vfLow = _mm256_set1_epi8(fLow);
         const __m256i vfUp  = _mm256_set1_epi8(fUp);
         while (p <= toInclusive && (toInclusive - p) >= 31) {
@@ -2874,7 +2875,7 @@ inline size_t findSubstringInRange(
             }
             p += 32;
         }
-#elif defined(_M_X64) || defined(_M_AMD64) || defined(__SSE2__)
+#elif !defined(MIU_CORE_FORCE_SCALAR) && (defined(_M_X64) || defined(_M_AMD64) || defined(__SSE2__))
         const __m128i vfLow = _mm_set1_epi8(fLow);
         const __m128i vfUp  = _mm_set1_epi8(fUp);
         while (p <= toInclusive && (toInclusive - p) >= 15) {
@@ -2893,7 +2894,7 @@ inline size_t findSubstringInRange(
             }
             p += 16;
         }
-#elif (defined(__ARM_NEON) || defined(__ARM_NEON__) || defined(_M_ARM64)) && !(defined(__BYTE_ORDER__) && defined(__ORDER_BIG_ENDIAN__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
+#elif !defined(MIU_CORE_FORCE_SCALAR) && ((defined(__ARM_NEON) || defined(__ARM_NEON__) || defined(_M_ARM64)) && !(defined(__BYTE_ORDER__) && defined(__ORDER_BIG_ENDIAN__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__))
         const uint8x16_t vfLow = vdupq_n_u8((uint8_t)fLow);
         const uint8x16_t vfUp  = vdupq_n_u8((uint8_t)fUp);
         while (p <= toInclusive && (toInclusive - p) >= 15) {
@@ -2920,7 +2921,7 @@ inline size_t findSubstringInRange(
         return std::string::npos;
     } else {
         size_t count = toInclusive - from + 1;
-#if defined(__AVX2__)
+#if !defined(MIU_CORE_FORCE_SCALAR) && (defined(__AVX2__))
         const __m256i vfLow = _mm256_set1_epi8(fLow);
         const __m256i vfUp  = _mm256_set1_epi8(fUp);
         while (count >= 32) {
@@ -2940,7 +2941,7 @@ inline size_t findSubstringInRange(
             }
             count -= 32;
         }
-#elif defined(_M_X64) || defined(_M_AMD64) || defined(__SSE2__)
+#elif !defined(MIU_CORE_FORCE_SCALAR) && (defined(_M_X64) || defined(_M_AMD64) || defined(__SSE2__))
         const __m128i vfLow = _mm_set1_epi8(fLow);
         const __m128i vfUp  = _mm_set1_epi8(fUp);
         while (count >= 16) {
@@ -2960,7 +2961,7 @@ inline size_t findSubstringInRange(
             }
             count -= 16;
         }
-#elif (defined(__ARM_NEON) || defined(__ARM_NEON__) || defined(_M_ARM64)) && !(defined(__BYTE_ORDER__) && defined(__ORDER_BIG_ENDIAN__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
+#elif !defined(MIU_CORE_FORCE_SCALAR) && ((defined(__ARM_NEON) || defined(__ARM_NEON__) || defined(_M_ARM64)) && !(defined(__BYTE_ORDER__) && defined(__ORDER_BIG_ENDIAN__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__))
         const uint8x16_t vfLow = vdupq_n_u8((uint8_t)fLow);
         const uint8x16_t vfUp  = vdupq_n_u8((uint8_t)fUp);
         while (count >= 16) {

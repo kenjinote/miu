@@ -6,6 +6,8 @@ on:
     paths:
       - 'Android/**'
       - 'include/**'
+      - 'tests/**'
+      - '.github/workflows/cross-platform-ci.yml'
       - 'scripts/playstore_upload.py'
       - 'scripts/playstore_metadata_screenshots_sync.py'
       - 'scripts/appstore_metadata_sync.py'
@@ -14,6 +16,8 @@ on:
     paths:
       - 'Android/**'
       - 'include/**'
+      - 'tests/**'
+      - '.github/workflows/cross-platform-ci.yml'
       - 'scripts/playstore_upload.py'
       - 'scripts/playstore_metadata_screenshots_sync.py'
       - 'scripts/appstore_metadata_sync.py'

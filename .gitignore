@@ -392,3 +392,6 @@ Android/app/release/
 /build_screenshots/
 /build_screenshots_android/
 
+
+# CMake / CTest regression build directories
+/build_tests*/
