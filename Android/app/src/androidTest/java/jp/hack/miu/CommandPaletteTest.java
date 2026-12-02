@@ -1,6 +1,7 @@
 package jp.hack.miu;
 
 import android.os.SystemClock;
+import android.graphics.Bitmap;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -13,6 +14,8 @@ import androidx.test.platform.app.InstrumentationRegistry;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.io.File;
+import java.io.FileOutputStream;
 import static org.junit.Assert.*;
 
 /** Device tests use the real EditText, JNI bridge and document engine. */
@@ -62,6 +65,39 @@ public class CommandPaletteTest {
     private static void key(EditText field,int code) {
         field.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,code));
         field.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,code));
+    }
+    private static void screenshot(String name) throws Exception {
+        var instrumentation=InstrumentationRegistry.getInstrumentation();
+        instrumentation.waitForIdleSync();
+        SystemClock.sleep(500); // Allow the system keyboard/inset animation to settle.
+        Bitmap bitmap=instrumentation.getUiAutomation().takeScreenshot();
+        assertNotNull("Device screenshot",bitmap);
+        File dir=new File(instrumentation.getTargetContext().getExternalFilesDir(null),"palette-tests");
+        assertTrue(dir.isDirectory() || dir.mkdirs());
+        try(FileOutputStream file=new FileOutputStream(new File(dir,name+".png"))) {
+            assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG,100,file));
+        } finally { bitmap.recycle(); }
+    }
+
+    @Test public void paletteLayoutAndQueryScreenshots() throws Exception {
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
+            seed(scenario);
+            scenario.onActivity(CommandPaletteTest::open);
+            screenshot("palette-empty-query");
+            scenario.onActivity(a -> {
+                CommandPaletteOverlay overlay=palette(a);
+                assertTrue(overlay.getWidth()>0 && overlay.getHeight()>0);
+                assertTrue(query(a).hasFocus());
+                query(a).setText("ttw");
+            });
+            screenshot("palette-trim-match");
+            scenario.onActivity(a -> query(a).setText("保存"));
+            screenshot("palette-japanese-alias");
+            scenario.onActivity(a -> {
+                assertEquals(ORIGINAL,a.cmdGetTextContent());
+                a.closeCommandPalette();
+            });
+        }
     }
 
     @Test public void compositionCannotExecuteAndTrimIsOneUndoStep() {
