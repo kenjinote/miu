@@ -89,9 +89,10 @@ jobs:
           cache: gradle
       - name: Install device test dependencies
         run: |
-          sdkmanager "ndk;27.0.12077973" "cmake;3.22.1" "platforms;android-36" "build-tools;36.0.0" "system-images;android-35;google_apis;x86_64" "emulator"
+          sdk_bin="$ANDROID_HOME/cmdline-tools/latest/bin"
+          "$sdk_bin/sdkmanager" "ndk;27.0.12077973" "cmake;3.22.1" "platforms;android-36" "build-tools;36.0.0" "system-images;android-35;google_apis;x86_64" "emulator"
           sudo chmod 666 /dev/kvm
-          echo no | avdmanager create avd --name palette-test --package "system-images;android-35;google_apis;x86_64" --device pixel_2
+          echo no | "$sdk_bin/avdmanager" create avd --name palette-test --package "system-images;android-35;google_apis;x86_64" --device pixel_2
       - name: Build instrumented test APKs
         working-directory: Android
         run: |
