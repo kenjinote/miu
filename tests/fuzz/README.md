@@ -50,3 +50,4 @@ cmake -S tests/fuzz -B build_fuzz_standalone -DMIU_ENABLE_LIBFUZZER=OFF
 cmake --build build_fuzz_standalone --parallel
 ctest --test-dir build_fuzz_standalone --output-on-failure
 ```
+
