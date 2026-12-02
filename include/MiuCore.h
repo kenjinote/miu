@@ -1248,8 +1248,54 @@ inline RegexBracketAtom parseRegexBracketAtom(std::string_view q, size_t pos, si
     return { true, false, cp, pos + uLen };
 }
 
-inline bool validateRegexBracketContent(std::string_view q, size_t contentStart, size_t closeIdx) noexcept {
+struct RegexCharMask {
+    uint64_t lo = 0;       // ASCII 0..63
+    uint64_t hi = 0;       // ASCII 64..127
+    bool nonAscii = false; // any code point >= 0x80
+
+    constexpr bool empty() const noexcept { return lo == 0 && hi == 0 && !nonAscii; }
+    constexpr void clear() noexcept { lo = 0; hi = 0; nonAscii = false; }
+    constexpr void setAll() noexcept { lo = ~uint64_t(0); hi = ~uint64_t(0); nonAscii = true; }
+    constexpr void setAllExceptCrLf() noexcept {
+        lo = ~(uint64_t(1) << '\n') & ~(uint64_t(1) << '\r');
+        hi = ~uint64_t(0);
+        nonAscii = true;
+    }
+    constexpr void setAsciiFolded(unsigned char b) noexcept {
+        auto setBit = [&](unsigned char x) noexcept {
+            if (x < 64u) lo |= (uint64_t(1) << x);
+            else if (x < 128u) hi |= (uint64_t(1) << (x - 64u));
+        };
+        setBit(b);
+        if (b >= 'A' && b <= 'Z') setBit((unsigned char)(b + 32));
+        else if (b >= 'a' && b <= 'z') setBit((unsigned char)(b - 32));
+    }
+    constexpr void merge(const RegexCharMask& o) noexcept {
+        lo |= o.lo;
+        hi |= o.hi;
+        nonAscii = nonAscii || o.nonAscii;
+    }
+    constexpr bool overlaps(const RegexCharMask& o) const noexcept {
+        return ((lo & o.lo) != 0) || ((hi & o.hi) != 0) || (nonAscii && o.nonAscii);
+    }
+};
+
+inline bool populateRegexBracketClassSets(
+    std::string_view q,
+    size_t contentStart,
+    size_t closeIdx,
+    bool (&outAscii)[128],
+    bool& outHasNonAscii,
+    std::vector<std::pair<uint32_t, uint32_t>>* outMbRanges)
+{
     if (contentStart >= closeIdx) return false;
+    auto isAsciiWord = [](unsigned char c) noexcept -> bool {
+        return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_';
+    };
+    auto isAsciiSpace = [](unsigned char c) noexcept -> bool {
+        return c == ' ' || (c >= 0x09u && c <= 0x0Du);
+    };
+
     size_t p = contentStart;
     while (p < closeIdx) {
         RegexBracketAtom atom1 = parseRegexBracketAtom(q, p, closeIdx);
@@ -1259,16 +1305,139 @@ inline bool validateRegexBracketContent(std::string_view q, size_t contentStart,
             if (!atom2.valid || atom1.isClassSet || atom2.isClassSet || atom1.cp > atom2.cp) {
                 return false;
             }
+            if (atom1.cp < 0x80u) {
+                uint32_t aHi = std::min<uint32_t>(atom2.cp, 0x7Fu);
+                for (uint32_t c = atom1.cp; c <= aHi; ++c) outAscii[c] = true;
+            }
+            if (atom2.cp >= 0x80u) {
+                outHasNonAscii = true;
+                if (outMbRanges) {
+                    outMbRanges->push_back({
+                        std::max<uint32_t>(atom1.cp, 0x80u),
+                        std::min<uint32_t>(atom2.cp, 0x10FFFFu)
+                    });
+                }
+            }
             p = atom2.nextPos;
             continue;
+        }
+        if (atom1.isClassSet) {
+            if (q[p] == '\\' && p + 1 < closeIdx) {
+                char esc = q[p + 1];
+                if (esc == 'd') {
+                    for (unsigned char c = '0'; c <= '9'; ++c) outAscii[c] = true;
+                } else if (esc == 'D') {
+                    for (unsigned int c = 0; c < 128u; ++c) {
+                        if (c < '0' || c > '9') outAscii[c] = true;
+                    }
+                    outHasNonAscii = true;
+                    if (outMbRanges) outMbRanges->push_back({ 0x80u, 0x10FFFFu });
+                } else if (esc == 'w') {
+                    for (unsigned int c = 0; c < 128u; ++c) {
+                        if (isAsciiWord((unsigned char)c)) outAscii[c] = true;
+                    }
+                } else if (esc == 'W') {
+                    for (unsigned int c = 0; c < 128u; ++c) {
+                        if (!isAsciiWord((unsigned char)c)) outAscii[c] = true;
+                    }
+                    outHasNonAscii = true;
+                    if (outMbRanges) outMbRanges->push_back({ 0x80u, 0x10FFFFu });
+                } else if (esc == 's') {
+                    for (unsigned int c = 0; c < 128u; ++c) {
+                        if (isAsciiSpace((unsigned char)c)) outAscii[c] = true;
+                    }
+                } else if (esc == 'S') {
+                    for (unsigned int c = 0; c < 128u; ++c) {
+                        if (!isAsciiSpace((unsigned char)c)) outAscii[c] = true;
+                    }
+                    outHasNonAscii = true;
+                    if (outMbRanges) outMbRanges->push_back({ 0x80u, 0x10FFFFu });
+                } else {
+                    return false;
+                }
+            } else if (q[p] == '[' && p + 1 < closeIdx && atom1.nextPos >= p + 4) {
+                char delim = q[p + 1];
+                std::string_view inner = q.substr(p + 2, (atom1.nextPos - 2) - (p + 2));
+                if (delim == ':') {
+                    if (inner == "digit" || inner == "d") {
+                        for (unsigned char c = '0'; c <= '9'; ++c) outAscii[c] = true;
+                    } else if (inner == "lower") {
+                        for (unsigned char c = 'a'; c <= 'z'; ++c) outAscii[c] = true;
+                    } else if (inner == "upper") {
+                        for (unsigned char c = 'A'; c <= 'Z'; ++c) outAscii[c] = true;
+                    } else if (inner == "alpha") {
+                        for (unsigned char c = 'A'; c <= 'Z'; ++c) outAscii[c] = true;
+                        for (unsigned char c = 'a'; c <= 'z'; ++c) outAscii[c] = true;
+                    } else if (inner == "alnum") {
+                        for (unsigned char c = '0'; c <= '9'; ++c) outAscii[c] = true;
+                        for (unsigned char c = 'A'; c <= 'Z'; ++c) outAscii[c] = true;
+                        for (unsigned char c = 'a'; c <= 'z'; ++c) outAscii[c] = true;
+                    } else if (inner == "w") {
+                        for (unsigned int c = 0; c < 128u; ++c) {
+                            if (isAsciiWord((unsigned char)c)) outAscii[c] = true;
+                        }
+                    } else if (inner == "xdigit") {
+                        for (unsigned char c = '0'; c <= '9'; ++c) outAscii[c] = true;
+                        for (unsigned char c = 'A'; c <= 'F'; ++c) outAscii[c] = true;
+                        for (unsigned char c = 'a'; c <= 'f'; ++c) outAscii[c] = true;
+                    } else if (inner == "blank") {
+                        outAscii[(unsigned char)' '] = true;
+                        outAscii[(unsigned char)'\t'] = true;
+                    } else if (inner == "space" || inner == "s") {
+                        for (unsigned int c = 0; c < 128u; ++c) {
+                            if (isAsciiSpace((unsigned char)c)) outAscii[c] = true;
+                        }
+                    } else if (inner == "cntrl") {
+                        for (unsigned int c = 0; c < 0x20u; ++c) outAscii[c] = true;
+                        outAscii[0x7Fu] = true;
+                    } else if (inner == "print") {
+                        for (unsigned int c = 0x20u; c < 0x7Fu; ++c) outAscii[c] = true;
+                    } else if (inner == "graph") {
+                        for (unsigned int c = 0x21u; c < 0x7Fu; ++c) outAscii[c] = true;
+                    } else if (inner == "punct") {
+                        for (unsigned int c = 0x21u; c < 0x7Fu; ++c) {
+                            if (!std::isalnum((unsigned char)c)) outAscii[c] = true;
+                        }
+                    } else {
+                        return false;
+                    }
+                } else if (delim == '.' || delim == '=') {
+                    if (inner.size() == 1 && (unsigned char)inner[0] < 0x80u) {
+                        outAscii[(unsigned char)inner[0]] = true;
+                    } else {
+                        return false;
+                    }
+                } else {
+                    return false;
+                }
+            } else {
+                return false;
+            }
+        } else if (atom1.cp < 0x80u) {
+            outAscii[atom1.cp] = true;
+        } else {
+            outHasNonAscii = true;
+            if (outMbRanges) {
+                uint32_t clamped = std::min<uint32_t>(atom1.cp, 0x10FFFFu);
+                outMbRanges->push_back({ clamped, clamped });
+            }
         }
         p = atom1.nextPos;
     }
     return true;
 }
 
+inline bool validateRegexBracketContent(std::string_view q, size_t contentStart, size_t closeIdx) noexcept {
+    bool ascii[128] = {};
+    bool hasMb = false;
+    return populateRegexBracketClassSets(q, contentStart, closeIdx, ascii, hasMb, nullptr);
+}
+
 inline bool isSafeUserRegex(const std::string& q, size_t maxLen = 1024) noexcept {
     if (q.empty() || q.size() > maxLen) return false;
+    for (char ch : q) {
+        if (ch == '\0') return false;
+    }
     int parenDepth = 0;
     bool groupHasQuantifier[32] = {};
     bool groupCanMatchEmpty[32] = {};
@@ -1280,14 +1449,33 @@ inline bool isSafeUserRegex(const std::string& q, size_t maxLen = 1024) noexcept
     int groupAltCount[32] = {};
     int groupUnboundedCount[32] = {};
     int groupFixedMult[32] = {};
+    int groupCapIdx[32] = {};
     bool groupSeenLead[32][128] = {};
     bool branchSawFirstToken[32] = {};
     int branchLeadAscii[32] = {};
+
+    RegexCharMask curSeqMask;
+    int64_t curSeqProd = 1;
+    RegexCharMask seqEntryMask[32];
+    int64_t seqEntryProd[32] = {};
+    RegexCharMask seqUnionEndMask[32];
+    int64_t seqMaxEndProd[32] = {};
+    RegexCharMask groupAllCharsMask[32];
+
+    int nextCapGroupIdx = 0;
+    bool capClosed[10] = {};
+    bool capHadVar[10] = {};
+    bool capCanEmpty[10] = {};
+    RegexCharMask capCharsMask[10];
+
     bool canQuantifyAtom = false;
     bool prevAtomIsBackref = false;
     int prevAtomFixedMult = 1;
     int totalVarQuantifiers = 0;
     int totalUnboundedQuantifiers = 0;
+    int totalBraceRepeatSum = 0;
+    int totalAltCount = 0;
+    int approxExpandedBytes = 0;
 
     auto asciiLower = [](char ch) noexcept -> unsigned char {
         unsigned char u = (unsigned char)ch;
@@ -1329,24 +1517,91 @@ inline bool isSafeUserRegex(const std::string& q, size_t maxLen = 1024) noexcept
         return false;
     };
 
-    auto isZeroMinQuantifierAt = [&](size_t pos, size_t& skipEnd) noexcept -> bool {
-        skipEnd = pos;
-        if (pos >= q.size()) return false;
+    auto peekQuantifierAt = [&](size_t pos, int& outMin, int& outMax, size_t& outAfterPos, bool& outInvalid) noexcept {
+        outMin = 1;
+        outMax = 1;
+        outAfterPos = pos;
+        outInvalid = false;
+        if (pos >= q.size()) return;
         char qc = q[pos];
-        if (qc == '?' || qc == '*') {
-            skipEnd = pos + 1;
-            if (skipEnd < q.size() && q[skipEnd] == '?') skipEnd++;
-            return true;
+        if (qc == '?') {
+            outMin = 0; outMax = 1; outAfterPos = pos + 1;
+        } else if (qc == '*') {
+            outMin = 0; outMax = -1; outAfterPos = pos + 1;
+        } else if (qc == '+') {
+            outMin = 1; outMax = -1; outAfterPos = pos + 1;
+        } else if (qc == '{') {
+            int bMin = 0, bMax = 0;
+            size_t bClose = pos;
+            bool bInv = false;
+            if (parseBraceQuantifier(pos, bMin, bMax, bClose, bInv)) {
+                if (bInv) { outInvalid = true; return; }
+                outMin = bMin; outMax = bMax; outAfterPos = bClose + 1;
+            } else {
+                return;
+            }
+        } else {
+            return;
         }
-        int minRep = 0, maxRep = 0;
-        size_t closePos = pos;
-        bool invalidRange = false;
-        if (parseBraceQuantifier(pos, minRep, maxRep, closePos, invalidRange) && !invalidRange) {
-            skipEnd = closePos + 1;
-            if (skipEnd < q.size() && q[skipEnd] == '?') skipEnd++;
-            return minRep == 0;
+        if (outAfterPos < q.size() && q[outAfterPos] == '?') outAfterPos++;
+    };
+
+    auto isUnfailingZeroMinTail = [&](size_t afterQuantPos, bool isDotAtom, int qMin, int qMax) noexcept -> bool {
+        if (qMin != 0 || (qMin == 0 && qMax == 0)) return false;
+        for (int d = 1; d <= parenDepth; ++d) {
+            if (groupIsLookaround[d]) return false;
+        }
+        size_t k = afterQuantPos;
+        while (k < q.size() && q[k] == ')') k++;
+        if (k == q.size()) return true;
+        if (isDotAtom && qMax == -1) {
+            if (q[k] == '$') {
+                k++;
+                while (k < q.size() && q[k] == ')') k++;
+                if (k == q.size()) return true;
+            }
         }
         return false;
+    };
+
+    auto applySequentialToken = [&](const RegexCharMask& tokMask, int minRep, int maxRep, int extraChoices, bool unfailingTail) noexcept -> bool {
+        if (parenDepth > 0) {
+            groupAllCharsMask[parenDepth].merge(tokMask);
+        }
+        if (minRep == 0 && maxRep == 0) {
+            return true;
+        }
+        const bool isVar = (maxRep == -1) || (maxRep > minRep) || (extraChoices > 1);
+        if (!isVar) {
+            if (!tokMask.overlaps(curSeqMask)) {
+                curSeqMask.clear();
+                curSeqProd = 1;
+            }
+            return true;
+        }
+        int64_t choices = (maxRep == -1) ? 512 : (int64_t)(maxRep - minRep + 1);
+        if (extraChoices > 1) {
+            choices = (choices > 1) ? std::min<int64_t>(1000000, choices * extraChoices) : (int64_t)extraChoices;
+        }
+        if (tokMask.overlaps(curSeqMask)) {
+            if (unfailingTail) {
+                curSeqMask.merge(tokMask);
+                return true;
+            }
+            curSeqProd = std::min<int64_t>(1000000, curSeqProd * choices);
+            if (curSeqProd > 1024) return false;
+            curSeqMask.merge(tokMask);
+        } else {
+            if (minRep >= 1) {
+                curSeqMask = tokMask;
+                curSeqProd = choices;
+            } else {
+                curSeqMask.merge(tokMask);
+                curSeqProd = std::max<int64_t>(curSeqProd, choices);
+            }
+            if (curSeqProd > 1024) return false;
+        }
+        return true;
     };
 
     auto resetBranchState = [&](int d) noexcept {
@@ -1378,26 +1633,159 @@ inline bool isSafeUserRegex(const std::string& q, size_t maxLen = 1024) noexcept
         if (c == '\\') {
             if (i + 1 >= q.size()) return false;
             char esc = q[i + 1];
-            i++;
+            size_t escEnd = i + 1; // index of last byte of this escape sequence
             bool isAssertion = (esc == 'b' || esc == 'B');
             bool isBackref = (esc >= '1' && esc <= '9');
             bool isSingleAsciiLit = false;
             unsigned char litCh = 0;
-            if (esc == 't') { isSingleAsciiLit = true; litCh = '\t'; }
-            else if (esc == 'r') { isSingleAsciiLit = true; litCh = '\r'; }
-            else if ((unsigned char)esc < 0x80 && !std::isalnum((unsigned char)esc)) {
-                isSingleAsciiLit = true;
-                litCh = asciiLower(esc);
-            }
-            if (isBackref) {
+            RegexCharMask escMask;
+
+            if (isAssertion) {
+                approxExpandedBytes += 2;
+            } else if (isBackref) {
+                while (escEnd + 1 < q.size() && std::isdigit((unsigned char)q[escEnd + 1])) {
+                    escEnd++;
+                }
+                approxExpandedBytes += 6;
                 if (parenDepth > 0) {
                     groupHasQuantifier[parenDepth] = true;
                     groupHasBackref[parenDepth] = true;
                 }
+            } else if (esc == 'd') {
+                for (unsigned char d = '0'; d <= '9'; ++d) escMask.setAsciiFolded(d);
+                approxExpandedBytes += 2;
+            } else if (esc == 'D') {
+                for (unsigned int d = 0; d < 128u; ++d) {
+                    if (d < '0' || d > '9') escMask.setAsciiFolded((unsigned char)d);
+                }
+                escMask.nonAscii = true;
+                approxExpandedBytes += 4;
+            } else if (esc == 'w') {
+                for (unsigned char d = '0'; d <= '9'; ++d) escMask.setAsciiFolded(d);
+                for (unsigned char d = 'a'; d <= 'z'; ++d) escMask.setAsciiFolded(d);
+                escMask.setAsciiFolded('_');
+                approxExpandedBytes += 2;
+            } else if (esc == 'W') {
+                for (unsigned int d = 0; d < 128u; ++d) {
+                    bool w = (d >= '0' && d <= '9') || (d >= 'A' && d <= 'Z') || (d >= 'a' && d <= 'z') || d == '_';
+                    if (!w) escMask.setAsciiFolded((unsigned char)d);
+                }
+                escMask.nonAscii = true;
+                approxExpandedBytes += 4;
+            } else if (esc == 's') {
+                for (unsigned char sc : { (unsigned char)' ', (unsigned char)'\t', (unsigned char)'\n',
+                                          (unsigned char)'\v', (unsigned char)'\f', (unsigned char)'\r' }) {
+                    escMask.setAsciiFolded(sc);
+                }
+                approxExpandedBytes += 2;
+            } else if (esc == 'S') {
+                for (unsigned int d = 0; d < 128u; ++d) {
+                    if (!(d == ' ' || (d >= 0x09u && d <= 0x0Du))) escMask.setAsciiFolded((unsigned char)d);
+                }
+                escMask.nonAscii = true;
+                approxExpandedBytes += 4;
+            } else if (esc == 't') {
+                isSingleAsciiLit = true; litCh = '\t';
+                escMask.setAsciiFolded('\t');
+                approxExpandedBytes += 2;
+            } else if (esc == 'r') {
+                isSingleAsciiLit = true; litCh = '\r';
+                escMask.setAsciiFolded('\r');
+                approxExpandedBytes += 2;
+            } else if (esc == 'n') {
+                // \n expands to (?:\r\n|\r(?!\n)|\n) and therefore matches both \r and \n
+                escMask.setAsciiFolded('\r');
+                escMask.setAsciiFolded('\n');
+                approxExpandedBytes += 24;
+            } else if (esc == 'v') {
+                isSingleAsciiLit = true; litCh = '\v';
+                escMask.setAsciiFolded('\v');
+                approxExpandedBytes += 2;
+            } else if (esc == 'f') {
+                isSingleAsciiLit = true; litCh = '\f';
+                escMask.setAsciiFolded('\f');
+                approxExpandedBytes += 2;
+            } else if (esc == '0') {
+                isSingleAsciiLit = true; litCh = '\0';
+                escMask.setAsciiFolded(0);
+                approxExpandedBytes += 2;
+            } else if (esc == 'c') {
+                if (escEnd + 1 >= q.size() || !std::isalpha((unsigned char)q[escEnd + 1])) return false;
+                escEnd++;
+                unsigned char ctl = (unsigned char)q[escEnd] & 0x1Fu;
+                isSingleAsciiLit = true; litCh = ctl;
+                escMask.setAsciiFolded(ctl);
+                approxExpandedBytes += 4;
+            } else if (esc == 'x') {
+                if (escEnd + 2 >= q.size()) return false;
+                int h1 = regexHexDigitVal(q[escEnd + 1]);
+                int h2 = regexHexDigitVal(q[escEnd + 2]);
+                if (h1 < 0 || h2 < 0) return false;
+                escEnd += 2;
+                unsigned char hb = (unsigned char)((h1 << 4) | h2);
+                if (hb < 0x80u) {
+                    isSingleAsciiLit = true; litCh = asciiLower((char)hb);
+                    escMask.setAsciiFolded(hb);
+                } else {
+                    escMask.nonAscii = true;
+                }
+                approxExpandedBytes += 4;
+            } else if (esc == 'u') {
+                if (escEnd + 4 >= q.size()) return false;
+                int h1 = regexHexDigitVal(q[escEnd + 1]);
+                int h2 = regexHexDigitVal(q[escEnd + 2]);
+                int h3 = regexHexDigitVal(q[escEnd + 3]);
+                int h4 = regexHexDigitVal(q[escEnd + 4]);
+                if (h1 < 0 || h2 < 0 || h3 < 0 || h4 < 0) return false;
+                escEnd += 4;
+                uint32_t cp = (uint32_t)((h1 << 12) | (h2 << 8) | (h3 << 4) | h4);
+                if (cp >= 0xD800u && cp <= 0xDBFFu) {
+                    if (escEnd + 6 < q.size() && q[escEnd + 1] == '\\' && q[escEnd + 2] == 'u') {
+                        int l1 = regexHexDigitVal(q[escEnd + 3]);
+                        int l2 = regexHexDigitVal(q[escEnd + 4]);
+                        int l3 = regexHexDigitVal(q[escEnd + 5]);
+                        int l4 = regexHexDigitVal(q[escEnd + 6]);
+                        if (l1 >= 0 && l2 >= 0 && l3 >= 0 && l4 >= 0) {
+                            uint32_t lo = (uint32_t)((l1 << 12) | (l2 << 8) | (l3 << 4) | l4);
+                            if (lo >= 0xDC00u && lo <= 0xDFFFu) {
+                                escEnd += 6;
+                                cp = 0x10000u + (((cp - 0xD800u) << 10) | (lo - 0xDC00u));
+                            }
+                        }
+                    }
+                }
+                if (cp < 0x80u) {
+                    isSingleAsciiLit = (cp != 0x0Au);
+                    litCh = asciiLower((char)cp);
+                    escMask.setAsciiFolded((unsigned char)cp);
+                } else {
+                    escMask.nonAscii = true;
+                }
+                approxExpandedBytes += 20;
+            } else if ((unsigned char)esc >= 0x80u) {
+                size_t uLen = utf8CharLenAt(q, escEnd);
+                if (uLen > 1) escEnd += uLen - 1;
+                escMask.nonAscii = true;
+                approxExpandedBytes += 12;
+            } else if (!std::isalnum((unsigned char)esc)) {
+                isSingleAsciiLit = true;
+                litCh = asciiLower(esc);
+                escMask.setAsciiFolded((unsigned char)esc);
+                approxExpandedBytes += 2;
+            } else {
+                // Unknown ASCII alphanumeric escape (rejected by ECMAScript or identity escape)
+                return false;
             }
+            if (approxExpandedBytes > 4096) return false;
+
+            int qMin = 1, qMax = 1;
+            size_t qAfter = escEnd + 1;
+            bool qInv = false;
+            peekQuantifierAt(escEnd + 1, qMin, qMax, qAfter, qInv);
+            if (qInv) return false;
+
             if (parenDepth > 0) {
-                size_t se = i + 1;
-                bool zMin = isZeroMinQuantifierAt(i + 1, se);
+                bool zMin = (qAfter > escEnd + 1 && qMin == 0);
                 if (!branchSawFirstToken[parenDepth]) {
                     branchSawFirstToken[parenDepth] = true;
                     branchLeadAscii[parenDepth] = (isSingleAsciiLit && !zMin) ? (int)litCh : -1;
@@ -1406,10 +1794,28 @@ inline bool isSafeUserRegex(const std::string& q, size_t maxLen = 1024) noexcept
                     branchHasMandatory[parenDepth] = true;
                 }
             }
-            if ((unsigned char)esc >= 0x80) {
-                size_t uLen = utf8CharLenAt(q, i);
-                if (uLen > 1) i += uLen - 1;
+
+            if (isBackref) {
+                bool multiDigit = (escEnd > i + 1);
+                int refIdx = esc - '0';
+                if (multiDigit || !capClosed[refIdx]) {
+                    RegexCharMask allM;
+                    allM.setAll();
+                    if (!applySequentialToken(allM, 0, std::max(1, qMax), 512, false)) return false;
+                } else if (capHadVar[refIdx] || capCanEmpty[refIdx]) {
+                    int effMin = capCanEmpty[refIdx] ? 0 : qMin;
+                    int effMax = (qMax == -1) ? -1 : std::max(effMin, qMax);
+                    int extraC = capHadVar[refIdx] ? 512 : 2;
+                    if (!applySequentialToken(capCharsMask[refIdx], effMin, effMax, extraC, false)) return false;
+                } else {
+                    if (!applySequentialToken(capCharsMask[refIdx], qMin, qMax, 1, false)) return false;
+                }
+            } else if (!isAssertion) {
+                bool unfail = isUnfailingZeroMinTail(qAfter, false, qMin, qMax);
+                if (!applySequentialToken(escMask, qMin, qMax, 1, unfail)) return false;
             }
+
+            i = escEnd;
             canQuantifyAtom = !isAssertion;
             prevAtomIsBackref = isBackref;
             prevAtomFixedMult = 1;
@@ -1421,7 +1827,35 @@ inline bool isSafeUserRegex(const std::string& q, size_t maxLen = 1024) noexcept
             if (malformedPosix || closeIdx == std::string::npos) return false;
             bool negated = (i + 1 < closeIdx && q[i + 1] == '^');
             size_t contentStart = negated ? (i + 2) : (i + 1);
-            if (!validateRegexBracketContent(q, contentStart, closeIdx)) return false;
+            bool bracketAscii[128] = {};
+            bool bracketHasMb = false;
+            if (!populateRegexBracketClassSets(q, contentStart, closeIdx, bracketAscii, bracketHasMb, nullptr)) {
+                return false;
+            }
+            approxExpandedBytes += (negated || bracketHasMb) ? 120 : (int)(closeIdx - i + 4);
+            if (approxExpandedBytes > 4096) return false;
+
+            RegexCharMask bm;
+            if (!negated) {
+                for (unsigned int b = 0; b < 128u; ++b) {
+                    if (bracketAscii[b]) bm.setAsciiFolded((unsigned char)b);
+                }
+                bm.nonAscii = bracketHasMb;
+            } else {
+                for (unsigned int b = 0; b < 128u; ++b) {
+                    if (!bracketAscii[b]) bm.setAsciiFolded((unsigned char)b);
+                }
+                bm.nonAscii = true;
+            }
+
+            int qMin = 1, qMax = 1;
+            size_t qAfter = closeIdx + 1;
+            bool qInv = false;
+            peekQuantifierAt(closeIdx + 1, qMin, qMax, qAfter, qInv);
+            if (qInv) return false;
+            bool unfail = isUnfailingZeroMinTail(qAfter, false, qMin, qMax);
+            if (!applySequentialToken(bm, qMin, qMax, 1, unfail)) return false;
+
             canQuantifyAtom = true;
             prevAtomIsBackref = false;
             prevAtomFixedMult = 1;
@@ -1430,8 +1864,7 @@ inline bool isSafeUserRegex(const std::string& q, size_t maxLen = 1024) noexcept
                     branchSawFirstToken[parenDepth] = true;
                     branchLeadAscii[parenDepth] = -1;
                 }
-                size_t se = closeIdx + 1;
-                if (!isZeroMinQuantifierAt(closeIdx + 1, se)) branchHasMandatory[parenDepth] = true;
+                if (!(qAfter > closeIdx + 1 && qMin == 0)) branchHasMandatory[parenDepth] = true;
             }
             i = closeIdx;
             continue;
@@ -1452,24 +1885,51 @@ inline bool isSafeUserRegex(const std::string& q, size_t maxLen = 1024) noexcept
             groupAltCount[parenDepth] = 0;
             groupUnboundedCount[parenDepth] = 0;
             groupFixedMult[parenDepth] = 1;
+            groupCapIdx[parenDepth] = 0;
+            seqEntryMask[parenDepth] = curSeqMask;
+            seqEntryProd[parenDepth] = curSeqProd;
+            seqUnionEndMask[parenDepth].clear();
+            seqMaxEndProd[parenDepth] = 1;
+            groupAllCharsMask[parenDepth].clear();
             std::memset(groupSeenLead[parenDepth], 0, sizeof(groupSeenLead[parenDepth]));
             resetBranchState(parenDepth);
             if (i + 1 < q.size() && q[i + 1] == '?') {
                 if (i + 2 >= q.size() || (q[i + 2] != ':' && q[i + 2] != '=' && q[i + 2] != '!')) {
                     return false;
                 }
-                if (q[i + 2] == '=' || q[i + 2] == '!') groupIsLookaround[parenDepth] = true;
+                if (q[i + 2] == '=' || q[i + 2] == '!') {
+                    groupIsLookaround[parenDepth] = true;
+                    curSeqMask.clear();
+                    curSeqProd = 1;
+                }
                 i += 2;
+            } else {
+                nextCapGroupIdx++;
+                if (nextCapGroupIdx <= 9) {
+                    groupCapIdx[parenDepth] = nextCapGroupIdx;
+                }
             }
+            approxExpandedBytes += 4;
+            if (approxExpandedBytes > 4096) return false;
             canQuantifyAtom = false;
             prevAtomIsBackref = false;
             prevAtomFixedMult = 1;
         } else if (c == '|') {
+            totalAltCount++;
+            if (totalAltCount > 32) return false;
+            approxExpandedBytes += 2;
             if (parenDepth > 0) {
                 groupAltCount[parenDepth]++;
                 finishBranch(parenDepth, true);
                 if (!branchHasMandatory[parenDepth]) groupCanMatchEmpty[parenDepth] = true;
+                seqUnionEndMask[parenDepth].merge(curSeqMask);
+                seqMaxEndProd[parenDepth] = std::max<int64_t>(seqMaxEndProd[parenDepth], curSeqProd);
+                curSeqMask = seqEntryMask[parenDepth];
+                curSeqProd = seqEntryProd[parenDepth];
                 resetBranchState(parenDepth);
+            } else {
+                curSeqMask.clear();
+                curSeqProd = 1;
             }
             canQuantifyAtom = false;
             prevAtomIsBackref = false;
@@ -1485,6 +1945,14 @@ inline bool isSafeUserRegex(const std::string& q, size_t maxLen = 1024) noexcept
             bool hasBackref = groupHasBackref[parenDepth];
             bool isLook = groupIsLookaround[parenDepth];
             int innerMult = groupFixedMult[parenDepth];
+            int capIdx = groupCapIdx[parenDepth];
+            RegexCharMask entryM = seqEntryMask[parenDepth];
+            int64_t entryP = seqEntryProd[parenDepth];
+            RegexCharMask unionEndM = seqUnionEndMask[parenDepth];
+            int64_t maxEndP = seqMaxEndProd[parenDepth];
+            RegexCharMask grpAllM = groupAllCharsMask[parenDepth];
+            unionEndM.merge(curSeqMask);
+            maxEndP = std::max<int64_t>(maxEndP, curSeqProd);
             parenDepth--;
 
             if (parenDepth > 0) {
@@ -1495,25 +1963,66 @@ inline bool isSafeUserRegex(const std::string& q, size_t maxLen = 1024) noexcept
                 if (dupAlt) groupHasDupAlt[parenDepth] = true;
                 if (ambigAlt) groupHasAmbiguousAlt[parenDepth] = true;
                 if (innerMult > groupFixedMult[parenDepth]) groupFixedMult[parenDepth] = innerMult;
+                if (!isLook) groupAllCharsMask[parenDepth].merge(grpAllM);
             }
 
-            if (i + 1 < q.size()) {
-                char next = q[i + 1];
-                bool repeatedQuant = (next == '+' || next == '*');
-                int bMin = 0, bMax = 0;
-                size_t bClose = i + 1;
-                bool bInvalid = false;
-                if (next == '{' && parseBraceQuantifier(i + 1, bMin, bMax, bClose, bInvalid)) {
-                    if (bInvalid) return false;
-                    if (bMax == -1 || bMax > 1) repeatedQuant = true;
+            int qMin = 1, qMax = 1;
+            size_t qAfter = i + 1;
+            bool qInv = false;
+            peekQuantifierAt(i + 1, qMin, qMax, qAfter, qInv);
+            if (qInv) return false;
+            bool hasPostQuant = (qAfter > i + 1);
+            bool repeatedQuant = (qMax == -1 || qMax > 1);
+            if (repeatedQuant && (hadQ || canEmpty || dupAlt || ambigAlt || hasBackref || isLook)) {
+                return false;
+            }
+            if (isLook && hasPostQuant) {
+                return false;
+            }
+
+            if (capIdx >= 1 && capIdx <= 9) {
+                capClosed[capIdx] = true;
+                capHadVar[capIdx] = hadQ || hasBackref || (altCnt > 0) || repeatedQuant || (qMin != qMax);
+                capCanEmpty[capIdx] = canEmpty || (qMin == 0);
+                capCharsMask[capIdx] = grpAllM;
+            }
+
+            if (isLook) {
+                curSeqMask = entryM;
+                curSeqProd = entryP;
+                if (hadQ || hasBackref) {
+                    RegexCharMask allM;
+                    allM.setAll();
+                    if (!applySequentialToken(allM, 0, 1, 512, false)) return false;
                 }
-                if (repeatedQuant && (hadQ || canEmpty || dupAlt || ambigAlt || hasBackref || isLook)) {
+            } else if (qMin == 0 && qMax == 0) {
+                curSeqMask = entryM;
+                curSeqProd = entryP;
+            } else if (hasPostQuant && (qMax == -1 || qMax > qMin)) {
+                // Group has a variable quantifier (?, *, +, {m,n})
+                curSeqMask = entryM;
+                curSeqProd = entryP;
+                int extraC = (hadQ || hasBackref) ? 512 : ((altCnt > 0) ? (altCnt + 1) : 1);
+                bool unfail = isUnfailingZeroMinTail(qAfter, false, qMin, qMax);
+                if (!applySequentialToken(grpAllM, canEmpty ? 0 : qMin, qMax, extraC, unfail)) return false;
+            } else if (altCnt > 0 && (dupAlt || ambigAlt || canEmpty)) {
+                // Ambiguous or optional alternation group (e.g. (a|aa) or (a|)): treat as multi-choice over grpAllM
+                curSeqMask = entryM;
+                curSeqProd = entryP;
+                int64_t altChoices = hadQ ? 512 : (int64_t)(altCnt + 1);
+                if (!applySequentialToken(grpAllM, canEmpty ? 0 : 1, 1, (int)std::min<int64_t>(512, altChoices), false)) {
                     return false;
                 }
+                curSeqMask.merge(unionEndM);
+                curSeqProd = std::max<int64_t>(curSeqProd, maxEndP);
+                if (curSeqProd > 1024) return false;
+            } else {
+                curSeqMask = unionEndM;
+                curSeqProd = maxEndP;
             }
+
             if (parenDepth > 0 && !isLook && !canEmpty) {
-                size_t se = i + 1;
-                if (!isZeroMinQuantifierAt(i + 1, se)) branchHasMandatory[parenDepth] = true;
+                if (!(hasPostQuant && qMin == 0)) branchHasMandatory[parenDepth] = true;
             }
             canQuantifyAtom = !isLook;
             prevAtomIsBackref = hasBackref;
@@ -1528,9 +2037,17 @@ inline bool isSafeUserRegex(const std::string& q, size_t maxLen = 1024) noexcept
                 if (isBraceQ && bInvalid) return false;
                 if (!isBraceQ) {
                     // Literal '{' in ECMAScript Annex B
+                    int qMin = 1, qMax = 1;
+                    size_t qAfter = i + 1;
+                    bool qInv = false;
+                    peekQuantifierAt(i + 1, qMin, qMax, qAfter, qInv);
+                    if (qInv) return false;
+                    RegexCharMask braceM;
+                    braceM.setAsciiFolded('{');
+                    bool unfail = isUnfailingZeroMinTail(qAfter, false, qMin, qMax);
+                    if (!applySequentialToken(braceM, qMin, qMax, 1, unfail)) return false;
                     if (parenDepth > 0) {
-                        size_t se = i + 1;
-                        bool zMin = isZeroMinQuantifierAt(i + 1, se);
+                        bool zMin = (qAfter > i + 1 && qMin == 0);
                         if (!branchSawFirstToken[parenDepth]) {
                             branchSawFirstToken[parenDepth] = true;
                             branchLeadAscii[parenDepth] = !zMin ? (int)'{' : -1;
@@ -1553,6 +2070,8 @@ inline bool isSafeUserRegex(const std::string& q, size_t maxLen = 1024) noexcept
 
             if (isBraceQ) {
                 int effMax = (bMax == -1) ? bMin : bMax;
+                totalBraceRepeatSum += effMax;
+                if (totalBraceRepeatSum > 256) return false;
                 if (effMax > 1) {
                     int prod = prevAtomFixedMult * effMax;
                     if (prod > 256) return false;
@@ -1567,7 +2086,7 @@ inline bool isSafeUserRegex(const std::string& q, size_t maxLen = 1024) noexcept
 
             if (isVarQuant) {
                 totalVarQuantifiers++;
-                if (totalVarQuantifiers > 24) return false;
+                if (totalVarQuantifiers > 16) return false;
                 if (parenDepth > 0) groupHasQuantifier[parenDepth] = true;
             } else if (isBraceQ && bMin == 0 && bMax == 0) {
                 if (parenDepth > 0) groupHasQuantifier[parenDepth] = true;
@@ -1575,12 +2094,14 @@ inline bool isSafeUserRegex(const std::string& q, size_t maxLen = 1024) noexcept
             if (isUnbounded) {
                 totalUnboundedQuantifiers++;
                 groupUnboundedCount[parenDepth]++;
-                if (groupUnboundedCount[parenDepth] > 8 || totalUnboundedQuantifiers > 16) return false;
+                if (groupUnboundedCount[parenDepth] > 6 || totalUnboundedQuantifiers > 6) return false;
             }
             canQuantifyAtom = false;
             prevAtomIsBackref = false;
             prevAtomFixedMult = 1;
         } else if (c == '^' || c == '$') {
+            approxExpandedBytes += 36;
+            if (approxExpandedBytes > 4096) return false;
             if (parenDepth > 0 && !branchSawFirstToken[parenDepth]) {
                 branchSawFirstToken[parenDepth] = true;
                 branchLeadAscii[parenDepth] = -1;
@@ -1590,9 +2111,28 @@ inline bool isSafeUserRegex(const std::string& q, size_t maxLen = 1024) noexcept
             prevAtomFixedMult = 1;
         } else {
             size_t uLen = ((unsigned char)c >= 0x80) ? utf8CharLenAt(q, i) : 1;
+            approxExpandedBytes += (c == '.') ? 132 : ((c == '\n') ? 8 : (int)(uLen + 4));
+            if (approxExpandedBytes > 4096) return false;
+
+            int qMin = 1, qMax = 1;
+            size_t qAfter = i + uLen;
+            bool qInv = false;
+            peekQuantifierAt(i + uLen, qMin, qMax, qAfter, qInv);
+            if (qInv) return false;
+
+            RegexCharMask litMask;
+            if (c == '.') {
+                litMask.setAllExceptCrLf();
+            } else if ((unsigned char)c >= 0x80u) {
+                litMask.nonAscii = true;
+            } else {
+                litMask.setAsciiFolded((unsigned char)c);
+            }
+            bool unfail = isUnfailingZeroMinTail(qAfter, c == '.', qMin, qMax);
+            if (!applySequentialToken(litMask, qMin, qMax, 1, unfail)) return false;
+
             if (parenDepth > 0) {
-                size_t se = i + uLen;
-                bool zMin = isZeroMinQuantifierAt(i + uLen, se);
+                bool zMin = (qAfter > i + uLen && qMin == 0);
                 if (!branchSawFirstToken[parenDepth]) {
                     branchSawFirstToken[parenDepth] = true;
                     if (uLen == 1 && c != '.' && !zMin) {
@@ -2049,6 +2589,17 @@ inline std::string preprocessRegexBody(
             size_t escLen = 1;
             if ((unsigned char)next >= 0x80u) {
                 escLen = utf8CharLenAt(query, i + 1);
+                if (escLen > 1) {
+                    processed += "(?:";
+                    for (size_t k = 0; k < escLen; ++k) {
+                        appendRegexHexByte(processed, (unsigned char)query[i + 1 + k]);
+                    }
+                    processed += ')';
+                    atBranchStart = false;
+                    afterNewlineAtom = false;
+                    i += escLen;
+                    continue;
+                }
             }
             processed += c;
             processed.append(query.data() + i + 1, escLen);
@@ -2068,7 +2619,10 @@ inline std::string preprocessRegexBody(
             }
             bool negated = (i + 1 < closeIdx && query[i + 1] == '^');
             size_t contentStart = negated ? (i + 2) : (i + 1);
-            if (!validateRegexBracketContent(query, contentStart, closeIdx)) {
+            bool bracketAscii[128] = {};
+            bool bracketHasMb = false;
+            std::vector<std::pair<uint32_t, uint32_t>> mbRanges;
+            if (!populateRegexBracketClassSets(query, contentStart, closeIdx, bracketAscii, bracketHasMb, &mbRanges)) {
                 processed += "(?=a)b";
                 i = closeIdx;
                 continue;
@@ -2108,50 +2662,42 @@ inline std::string preprocessRegexBody(
                 i = closeIdx;
                 continue;
             }
-            // Multi-byte UTF-8 character class: decompose into safe ASCII bracket part + UTF-8 alternatives
+            // Multi-byte UTF-8 character class: build strictly disjoint ASCII range + merged UTF-8 intervals
             std::string asciiPart;
-            std::vector<std::string> mbAlts;
-            size_t p = contentStart;
-            while (p < closeIdx) {
-                RegexBracketAtom atom1 = parseRegexBracketAtom(query, p, closeIdx);
-                if (!atom1.valid) {
-                    asciiPart.clear();
-                    mbAlts.clear();
-                    break;
-                }
-                if (atom1.nextPos < closeIdx && query[atom1.nextPos] == '-' && atom1.nextPos + 1 < closeIdx) {
-                    RegexBracketAtom atom2 = parseRegexBracketAtom(query, atom1.nextPos + 1, closeIdx);
-                    if (!atom2.valid || atom1.isClassSet || atom2.isClassSet || atom1.cp > atom2.cp) {
-                        asciiPart.clear();
-                        mbAlts.clear();
-                        break;
-                    }
-                    if (atom1.cp < 0x80u && atom2.cp < 0x80u) {
-                        appendAsciiBracketChar(asciiPart, (unsigned char)atom1.cp);
-                        asciiPart += '-';
-                        appendAsciiBracketChar(asciiPart, (unsigned char)atom2.cp);
-                    } else {
-                        appendCodePointRangeAlternates(atom1.cp, atom2.cp, mbAlts);
-                    }
-                    p = atom2.nextPos;
+            for (unsigned int b = 0; b < 128u; ) {
+                if (!bracketAscii[b]) {
+                    ++b;
                     continue;
                 }
-                if (atom1.isClassSet) {
-                    asciiPart.append(query.data() + p, atom1.nextPos - p);
-                } else if (atom1.cp < 0x80u) {
-                    appendAsciiBracketChar(asciiPart, (unsigned char)atom1.cp);
-                } else if (query[p] == '\\' && p + 1 < closeIdx && query[p + 1] == 'x') {
-                    std::string seq;
-                    appendRegexHexByte(seq, (unsigned char)atom1.cp);
-                    mbAlts.push_back(seq);
+                unsigned int endB = b;
+                while (endB + 1 < 128u && bracketAscii[endB + 1]) ++endB;
+                if (b == endB) {
+                    appendAsciiBracketChar(asciiPart, (unsigned char)b);
+                } else if (b + 1 == endB) {
+                    appendAsciiBracketChar(asciiPart, (unsigned char)b);
+                    appendAsciiBracketChar(asciiPart, (unsigned char)endB);
                 } else {
-                    unsigned char u8[4];
-                    int nBytes = encodeCodePointUtf8Bytes(atom1.cp, u8);
-                    std::string seq;
-                    for (int k = 0; k < nBytes; ++k) appendRegexHexByte(seq, u8[k]);
-                    mbAlts.push_back(seq);
+                    appendAsciiBracketChar(asciiPart, (unsigned char)b);
+                    asciiPart += '-';
+                    appendAsciiBracketChar(asciiPart, (unsigned char)endB);
                 }
-                p = atom1.nextPos;
+                b = endB + 1;
+            }
+            std::vector<std::string> mbAlts;
+            if (!mbRanges.empty()) {
+                std::sort(mbRanges.begin(), mbRanges.end());
+                std::vector<std::pair<uint32_t, uint32_t>> merged;
+                merged.reserve(mbRanges.size());
+                for (const auto& r : mbRanges) {
+                    if (merged.empty() || r.first > merged.back().second + 1u) {
+                        merged.push_back(r);
+                    } else if (r.second > merged.back().second) {
+                        merged.back().second = r.second;
+                    }
+                }
+                for (const auto& m : merged) {
+                    appendCodePointRangeAlternates(m.first, m.second, mbAlts);
+                }
             }
             if (asciiPart.empty() && mbAlts.empty()) {
                 processed += "(?=a)b";

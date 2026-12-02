@@ -72,3 +72,8 @@ Windowsはアプリ本体を直接ビルドします。特定バージョンのU
 テスト用ターゲットは `/W4` または `-Wall -Wextra` とサイズ/軽量最適化でビルドします。
 アプリ本体のRelease最適化設定は変更しません。GUI、IME候補窓、端末上の操作感や
 性能予算は、この共通ユニットテストの検証範囲には含みません。
+
+
+## 自動ファジング回帰スイート (`libFuzzer` + `ASan` + `UBSan`)
+
+`tests/fuzz/` には `Clang libFuzzer` + `AddressSanitizer` + `UndefinedBehaviorSanitizer` を用いた 4 系統のファジングハーネス（`fuzz_core_piecetable`, `fuzz_regex_safety`, `fuzz_syntax_emmet`, `fuzz_preview_pele_math`）と初期シードコーパス（`tests/fuzz/corpus/`）、およびスタンドアロン回帰ランナー（`fuzz_corpus_runner.cpp`）が配置されています。ビルド・実行手順やクラッシュ再現方法の詳細は `tests/fuzz/README.md` を参照してください。CI では `.github/workflows/fuzz-sanitizers.yml` によって自動実行されます。

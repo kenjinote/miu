@@ -876,9 +876,11 @@ void Editor::performDragMove(size_t targetPos) {
     pt.insert(adjustedTarget, combined);
     batch.ops.push_back({ EditOp::Insert, adjustedTarget, combined });
     size_t newEnd = adjustedTarget + combined.size();
-    rebuildLineStarts();
     cursors.clear();
-    cursors.push_back({ newEnd, adjustedTarget, getXFromPos(newEnd), getXFromPos(adjustedTarget), false, false });
+    cursors.push_back({ newEnd, adjustedTarget, 0.0f, 0.0f, false, false });
+    rebuildLineStarts();
+    cursors[0].desiredX = getXFromPos(cursors[0].head);
+    cursors[0].originalAnchorX = getXFromPos(cursors[0].anchor);
     batch.afterCursors = cursors;
     undo.push(batch);
     applyBatchToEmmetTabstops(batch);
@@ -1133,11 +1135,15 @@ void Editor::insertRectangularBlock(const std::string& text) {
         float finalX = getXInLine(li, p);
         cursors.push_back({ p, p, finalX, finalX, false, false });
     }
+    rebuildLineStarts();
+    for (auto& c : cursors) {
+        c.desiredX = getXFromPos(c.head);
+        c.originalAnchorX = c.desiredX;
+    }
     if (!batch.ops.empty()) {
         batch.afterCursors = cursors;
         undo.push(batch);
     }
-    rebuildLineStarts();
     ensureCaretVisible();
     updateDirtyFlag();
     if (cbUpdatePreview && showPreview) cbUpdatePreview();
@@ -2149,6 +2155,11 @@ bool Editor::canFastAdjustLineStarts(const std::string& s) const {
 
 void Editor::adjustLineStartsSingleLine(size_t editPos, ptrdiff_t delta) {
     if (lineStarts.empty() || delta == 0) return;
+    const size_t docLen = pt.length();
+    for (auto& c : cursors) {
+        if (c.head > 0 && c.head < docLen && pt.charAt(c.head - 1) == '\r' && pt.charAt(c.head) == '\n') c.head--;
+        if (c.anchor > 0 && c.anchor < docLen && pt.charAt(c.anchor - 1) == '\r' && pt.charAt(c.anchor) == '\n') c.anchor--;
+    }
     int li = getLineIdx(editPos);
     for (size_t i = (size_t)li + 1; i < lineStarts.size(); ++i) {
         lineStarts[i] = (size_t)((ptrdiff_t)lineStarts[i] + delta);
@@ -3331,10 +3342,12 @@ void Editor::replaceNext() {
             pt.insert(start, replacement);
             batch.ops.push_back({ EditOp::Insert, start, replacement });
         }
-        rebuildLineStarts();
         cursors.clear();
         size_t newEnd = start + replacement.size();
-        cursors.push_back({ newEnd, start, getXFromPos(newEnd), getXFromPos(start), false, false });
+        cursors.push_back({ newEnd, start, 0.0f, 0.0f, false, false });
+        rebuildLineStarts();
+        cursors[0].desiredX = getXFromPos(cursors[0].head);
+        cursors[0].originalAnchorX = getXFromPos(cursors[0].anchor);
         batch.afterCursors = cursors;
         undo.push(batch);
         ensureCaretVisible();
@@ -3480,9 +3493,11 @@ void Editor::replaceAll() {
         pt.insert(0, newContent);
         batch.ops.push_back({ EditOp::Insert, 0, newContent });
     }
-    rebuildLineStarts();
     cursors.clear();
-    cursors.push_back({ lastReplaceEnd, lastReplaceStart, getXFromPos(lastReplaceEnd), getXFromPos(lastReplaceStart), false, false });
+    cursors.push_back({ lastReplaceEnd, lastReplaceStart, 0.0f, 0.0f, false, false });
+    rebuildLineStarts();
+    cursors[0].desiredX = getXFromPos(cursors[0].head);
+    cursors[0].originalAnchorX = getXFromPos(cursors[0].anchor);
     batch.afterCursors = cursors;
     undo.push(batch);
     ensureCaretVisible();
@@ -3594,6 +3609,11 @@ void Editor::updateFont(float s) {
 }
 
 void Editor::rebuildLineStarts() {
+    const size_t docLen = pt.length();
+    for (auto& c : cursors) {
+        if (c.head > 0 && c.head < docLen && pt.charAt(c.head - 1) == '\r' && pt.charAt(c.head) == '\n') c.head--;
+        if (c.anchor > 0 && c.anchor < docLen && pt.charAt(c.anchor - 1) == '\r' && pt.charAt(c.anchor) == '\n') c.anchor--;
+    }
     int maxIdx = 0;
     MiuCore::scanPieceTableLineStartsSIMD(pt, lineStarts, maxLineBytes, maxIdx);
     maxLineBytesIdx = std::max(0, maxIdx);
@@ -4115,6 +4135,7 @@ void Editor::insertAtCursors(const std::string& t) {
         c.isVirtual = false;
         c.affinity = false;
     }
+    mergeCursors();
     if (!b.ops.empty()) {
         b.afterCursors = cursors;
         undo.push(b);

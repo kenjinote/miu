@@ -1589,14 +1589,14 @@ inline void scanSyntaxHighlighting(
             while (ls < vLen) {
                 size_t matchStart = ls;
                 size_t q = ls;
-                if (ls > 0) {
-                    if (vData[ls] != '\r' && vData[ls] != '\n') {
-                        size_t nl = visibleText.find_first_of("\r\n", ls);
-                        if (nl == std::string::npos) break;
-                        ls = nl;
-                        continue;
-                    }
+                const bool atNewline = (vData[ls] == '\r' || vData[ls] == '\n');
+                if (atNewline) {
                     q = ls + 1;
+                } else if (ls > 0) {
+                    size_t nl = visibleText.find_first_of("\r\n", ls);
+                    if (nl == std::string::npos) break;
+                    ls = nl;
+                    continue;
                 }
                 if (meta.kind == SyntaxRuleKind::MakefileTarget) {
                     size_t ks = q;
@@ -1631,7 +1631,7 @@ inline void scanSyntaxHighlighting(
                         }
                     }
                 }
-                size_t nextNl = visibleText.find_first_of("\r\n", (ls == 0) ? 0 : (ls + 1));
+                size_t nextNl = visibleText.find_first_of("\r\n", atNewline ? (ls + 1) : ls);
                 if (nextNl == std::string::npos) break;
                 ls = nextNl;
             }

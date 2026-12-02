@@ -1,0 +1,179 @@
+name: Fuzzing & Sanitizers (libFuzzer + ASan + UBSan)
+
+on:
+  pull_request:
+    paths:
+      - 'include/**'
+      - 'macOS/miu_macOS/EditorCore.cpp'
+      - 'macOS/miu_macOS/EditorCore.h'
+      - 'tests/fuzz/**'
+      - '.github/workflows/fuzz-sanitizers.yml'
+  push:
+    branches: [master, main]
+    paths:
+      - 'include/**'
+      - 'macOS/miu_macOS/EditorCore.cpp'
+      - 'macOS/miu_macOS/EditorCore.h'
+      - 'tests/fuzz/**'
+      - '.github/workflows/fuzz-sanitizers.yml'
+  schedule:
+    - cron: '17 18 * * 0'
+  workflow_dispatch:
+    inputs:
+      fuzz_seconds:
+        description: 'Per-harness fuzzing duration in seconds (default: 30 on push, 300 on schedule)'
+        required: false
+        default: ''
+      inject_test_bug:
+        description: 'Intentionally inject a test failure to verify red gate & artifact capture'
+        required: false
+        default: 'false'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-sanitizers-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  libfuzzer-sanitizers:
+    name: Clang libFuzzer + ASan + UBSan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      ASAN_OPTIONS: 'detect_leaks=1:halt_on_error=1:abort_on_error=1:symbolize=1'
+      UBSAN_OPTIONS: 'print_stacktrace=1:halt_on_error=1'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Ninja & ccache
+        run: |
+          if ! command -v ninja >/dev/null 2>&1 || ! command -v ccache >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ninja-build ccache
+          fi
+          clang++ --version
+          ninja --version
+          ccache --version
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: fuzz-ccache-${{ runner.os }}-clang-${{ github.sha }}
+          restore-keys: |
+            fuzz-ccache-${{ runner.os }}-clang-
+
+      - name: Configure & build libFuzzer + ASan + UBSan harnesses
+        env:
+          INJECT_BUG: ${{ github.event.inputs.inject_test_bug || 'false' }}
+          CCACHE_MAXSIZE: '500M'
+        run: |
+          extra_opts=()
+          if [[ "$INJECT_BUG" == "true" ]]; then
+            extra_opts+=(-DMIU_FUZZ_INJECT_TEST_BUG=ON)
+          fi
+          cmake -S tests/fuzz -B build_fuzz -G Ninja \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DMIU_ENABLE_LIBFUZZER=ON \
+            -DMIU_ENABLE_SANITIZERS=ON \
+            "${extra_opts[@]}"
+          cmake --build build_fuzz --parallel "$(nproc)"
+          ccache -s || true
+
+      - name: Run seed & regression corpus under ASan + UBSan
+        run: |
+          mkdir -p fuzz_artifacts
+          ctest --test-dir build_fuzz --output-on-failure --parallel 4
+
+      - name: Verify full standalone corpus runner build (schedule / manual)
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+        env:
+          INJECT_BUG: ${{ github.event.inputs.inject_test_bug || 'false' }}
+        run: |
+          extra_opts=()
+          if [[ "$INJECT_BUG" == "true" ]]; then
+            extra_opts+=(-DMIU_FUZZ_INJECT_TEST_BUG=ON)
+          fi
+          cmake -S tests/fuzz -B build_fuzz_standalone -G Ninja \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DMIU_ENABLE_LIBFUZZER=OFF \
+            -DMIU_ENABLE_SANITIZERS=ON \
+            "${extra_opts[@]}"
+          cmake --build build_fuzz_standalone --parallel "$(nproc)"
+          ctest --test-dir build_fuzz_standalone --output-on-failure --parallel 4
+
+      - name: Run active mutation fuzzing campaign
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_SECONDS: ${{ github.event.inputs.fuzz_seconds }}
+        run: |
+          mkdir -p fuzz_artifacts work_corpus/{core_piecetable,regex_safety,syntax_emmet,preview_pele_math}
+
+          if [[ -n "$INPUT_SECONDS" ]]; then
+            MODE_ARGS=("-max_total_time=${INPUT_SECONDS}")
+          elif [[ "$EVENT_NAME" == "schedule" ]]; then
+            MODE_ARGS=("-max_total_time=300")
+          elif [[ "$EVENT_NAME" == "pull_request" ]]; then
+            # Fast PR smoke mutation pass (~2-4s) after full seed corpus replay
+            MODE_ARGS=("-runs=2000")
+          else
+            MODE_ARGS=("-max_total_time=30")
+          fi
+
+          declare -A CORPUS_MAP=(
+            [fuzz_core_piecetable]=core_piecetable
+            [fuzz_regex_safety]=regex_safety
+            [fuzz_syntax_emmet]=syntax_emmet
+            [fuzz_preview_pele_math]=preview_pele_math
+          )
+
+          pids=()
+          targets=(fuzz_core_piecetable fuzz_regex_safety fuzz_syntax_emmet fuzz_preview_pele_math)
+          for t in "${targets[@]}"; do
+            sub="${CORPUS_MAP[$t]}"
+            (
+              ./build_fuzz/"$t" \
+                "${MODE_ARGS[@]}" \
+                -timeout=2 \
+                -rss_limit_mb=512 \
+                -print_final_stats=1 \
+                -artifact_prefix="fuzz_artifacts/${t}-" \
+                "work_corpus/${sub}" \
+                "tests/fuzz/corpus/${sub}" \
+                > "fuzz_artifacts/${t}.log" 2>&1
+            ) &
+            pids+=("$!")
+          done
+
+          failed=0
+          for idx in "${!targets[@]}"; do
+            t="${targets[$idx]}"
+            pid="${pids[$idx]}"
+            if ! wait "$pid"; then
+              echo "::error::Fuzz target ${t} failed! Reproduction command: ./build_fuzz/${t} fuzz_artifacts/${t}-*"
+              failed=1
+            fi
+            echo "=== ${t} log tail ==="
+            tail -n 25 "fuzz_artifacts/${t}.log" || true
+          done
+
+          # Remove logs if no crash/timeout/oom reproducer files were produced
+          rm -f fuzz_artifacts/*.log
+          exit "$failed"
+
+      - name: Upload crash / timeout / OOM reproducer artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-crash-reproducers-${{ github.run_id }}
+          path: |
+            fuzz_artifacts/*
+            build_fuzz/crash-*
+            build_fuzz/timeout-*
+            build_fuzz/oom-*
+          if-no-files-found: ignore

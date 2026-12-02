@@ -395,3 +395,11 @@ Android/app/release/
 
 # CMake / CTest regression build directories
 /build_tests*/
+
+/build_fuzz*/
+/crash-*
+/timeout-*
+/oom-*
+/slow-unit-*
+__pycache__/
+*.pyc
