@@ -59,12 +59,14 @@ ARM64クロスコンパイルはコンパイル検証のみです。x64ホスト
 
 - MSVC x64の通常/scalar/AVX2、AppleClang ARM64の通常/scalar、GCCの通常/scalar/AVX2、Clang
 - MSVC ARM64の共通テスト一式のクロスコンパイル
-- Windows実アプリのReleaseビルドと `Source.cpp` の文字コード
+- Windows実アプリ (`miu.vcxproj`) のReleaseビルドと `Source.cpp` の文字コード
 - macOS/iOS実アプリの署名なしビルドと翻訳リソースの `plutil -lint`
 
 既存 `android-ci.yml` のAPK/AAB・単体テスト・Release lint・AABプリフライト検証も維持し、
 共通テストと新CIの変更時にも実行します。Appleの配信ワークフローは既存の手動実行を維持し、
 新しい検証ワークフローはシークレットやストア配信権限を必要としません。
+Windowsはアプリ本体を直接ビルドします。特定バージョンのUAP SDKを要求する
+ストア用パッケージ (`package.wapproj`) の生成は、この検証には含みません。
 
 巨大なヘッダを使用するため、初回コンパイルはテスト実行自体より時間がかかります。
 テスト用ターゲットは `/W4` または `-Wall -Wextra` とサイズ/軽量最適化でビルドします。

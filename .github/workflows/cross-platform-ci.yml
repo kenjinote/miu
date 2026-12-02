@@ -106,7 +106,8 @@ jobs:
           ./tests/enter_msvc.ps1
           python tests/verify_source_encoding.py Source.cpp
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          msbuild miu.sln /m /p:Configuration=Release /p:Platform=x64 /p:OutDir=out/ci-windows/ /p:IntDir=out/ci-windows-obj/
+          # Build the application; the solution also includes Store packaging with a pinned UAP SDK.
+          msbuild miu.vcxproj /m /p:Configuration=Release /p:Platform=x64 /p:OutDir=out/ci-windows/ /p:IntDir=out/ci-windows-obj/
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   apple-unsigned-verify:
