@@ -79,7 +79,6 @@ jobs:
     timeout-minutes: 35
     env:
       ANDROID_SERIAL: emulator-5554
-      ANDROID_AVD_HOME: ${{ runner.temp }}/miu-palette-avd
       CMAKE_BUILD_PARALLEL_LEVEL: 2
     steps:
       - uses: actions/checkout@v4
@@ -90,6 +89,8 @@ jobs:
           cache: gradle
       - name: Install device test dependencies
         run: |
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/miu-palette-avd"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           sdk_bin="$ANDROID_HOME/cmdline-tools/latest/bin"
           "$sdk_bin/sdkmanager" "ndk;27.0.12077973" "cmake;3.22.1" "platforms;android-36" "build-tools;36.0.0" "system-images;android-35;google_apis;x86_64" "emulator" "platform-tools"
           "$ANDROID_HOME/platform-tools/adb" version
