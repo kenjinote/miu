@@ -79,6 +79,7 @@ jobs:
     timeout-minutes: 35
     env:
       ANDROID_SERIAL: emulator-5554
+      ANDROID_AVD_HOME: ${{ runner.temp }}/miu-palette-avd
       CMAKE_BUILD_PARALLEL_LEVEL: 2
     steps:
       - uses: actions/checkout@v4
@@ -94,7 +95,11 @@ jobs:
           "$ANDROID_HOME/platform-tools/adb" version
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           sudo chmod 666 /dev/kvm
-          echo no | "$sdk_bin/avdmanager" create avd --name palette-test --package "system-images;android-35;google_apis;x86_64" --device pixel_2
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$sdk_bin/avdmanager" create avd --name palette-test --path "$ANDROID_AVD_HOME/palette-test.avd" --package "system-images;android-35;google_apis;x86_64" --device pixel_2
+          # Keep discovery independent of avdmanager/emulator default home conventions.
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/palette-test.avd" > "$ANDROID_AVD_HOME/palette-test.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx palette-test
       - name: Build instrumented test APKs
         working-directory: Android
         run: |
