@@ -1,5 +1,6 @@
 #import "ViewController.h"
 #import "EditorCore.h"
+#import "../miu_macOS/CommandPaletteViews.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <GameController/GameController.h>
 #import <WebKit/WebKit.h>
@@ -317,8 +318,10 @@ static void MiuIOSLoadOfflineContentRuleList(void (^completion)(WKContentRuleLis
 - (void)toggleWordWrapAction:(id)sender;
 - (void)togglePreviewAction:(id)sender;
 - (void)toggleHelp:(id)sender;
+- (void)showCommandPaletteAction:(id)sender;
 @end
 @implementation iOSEditorView {
+    MiuCommandPaletteView* commandPaletteView;
     CGPoint _lastPanTranslation;
     CGFloat _vScrollAccumulator;
     UITextInputStringTokenizer *_tokenizer;
@@ -1586,6 +1589,7 @@ static void MiuIOSLoadOfflineContentRuleList(void (^completion)(WKContentRuleLis
 }
 - (NSArray<UIKeyCommand *> *)keyCommands {
     NSMutableArray<UIKeyCommand *> *commands = [NSMutableArray arrayWithArray:@[
+        [UIKeyCommand keyCommandWithInput:@"p" modifierFlags:UIKeyModifierCommand | UIKeyModifierShift action:@selector(showCommandPaletteAction:)],
         [UIKeyCommand keyCommandWithInput:@"a" modifierFlags:UIKeyModifierCommand action:@selector(selectAll:)],
         [UIKeyCommand keyCommandWithInput:@"c" modifierFlags:UIKeyModifierCommand action:@selector(copy:)],
         [UIKeyCommand keyCommandWithInput:@"x" modifierFlags:UIKeyModifierCommand action:@selector(cut:)],
@@ -1690,7 +1694,7 @@ static void MiuIOSLoadOfflineContentRuleList(void (^completion)(WKContentRuleLis
             }
         }
     }
-    if (action == @selector(newDocument:) || action == @selector(openDocument:) ||
+    if (action == @selector(showCommandPaletteAction:) || action == @selector(newDocument:) || action == @selector(openDocument:) ||
         action == @selector(openRecentDocument:) ||
         action == @selector(saveDocument:) || action == @selector(saveDocumentAs:) ||
         action == @selector(cmdFind:) || action == @selector(cmdReplace:) ||
@@ -2405,6 +2409,54 @@ static void MiuIOSLoadOfflineContentRuleList(void (^completion)(WKContentRuleLis
     if (!self.editor) return;
     [self applyNewFontSize:14.0f];
 }
+- (void)showCommandPaletteAction:(id)sender {
+    if (!self.editor) return;
+    if (commandPaletteView.superview) { [commandPaletteView close]; return; }
+    [self hideEditMenuIfNeeded];
+    if (self.markedTextRange) [self unmarkText];
+    self.editor->showHelpPopup = false;
+    MiuPreparePalette(self.editor);
+    UIView* host = self.superview ?: self;
+    commandPaletteView = [[MiuCommandPaletteView alloc] initWithFrame:host.bounds];
+    commandPaletteView.editor = self.editor; commandPaletteView.returnView = self;
+    __weak iOSEditorView* weakSelf = self;
+    self.editor->cbPaletteAction = [weakSelf](MiuCore::CommandId id) -> bool {
+        iOSEditorView* view = weakSelf; if (!view) return false;
+        using MiuCore::CommandId;
+        switch(id) {
+        case CommandId::NewFile: [view newDocument:nil]; break;
+        case CommandId::Open: [view openDocument:nil]; break;
+        case CommandId::Save: [view saveDocument:nil]; break;
+        case CommandId::SaveAs: [view saveDocumentAs:nil]; break;
+        case CommandId::Find: [view cmdFind:nil]; break;
+        case CommandId::Replace: [view cmdReplace:nil]; break;
+        case CommandId::GoToLine: [view cmdGoToLine:nil]; break;
+        case CommandId::Preview: [view togglePreviewAction:nil]; break;
+        case CommandId::WordWrap: [view toggleWordWrapAction:nil]; break;
+        case CommandId::ZoomIn: [view zoomIn:nil]; break;
+        case CommandId::ZoomOut: [view zoomOut:nil]; break;
+        case CommandId::ZoomReset: [view resetZoom:nil]; break;
+        default: return false;
+        }
+        return true;
+    };
+    commandPaletteView.onExecute = ^(MiuCore::CommandId id, int line) {
+        iOSEditorView* view = weakSelf; if (!view || !view.editor) return;
+        [view.inputDelegate selectionWillChange:view]; [view.inputDelegate textWillChange:view];
+        view.editor->executePaletteCommand(id,line);
+        [view.inputDelegate textDidChange:view]; [view.inputDelegate selectionDidChange:view];
+        [view setNeedsDisplay];
+    };
+    commandPaletteView.translatesAutoresizingMaskIntoConstraints = NO;
+    [host addSubview:commandPaletteView];
+    [NSLayoutConstraint activateConstraints:@[
+        [commandPaletteView.topAnchor constraintEqualToAnchor:host.safeAreaLayoutGuide.topAnchor],
+        [commandPaletteView.leadingAnchor constraintEqualToAnchor:host.leadingAnchor],
+        [commandPaletteView.trailingAnchor constraintEqualToAnchor:host.trailingAnchor],
+        [commandPaletteView.bottomAnchor constraintEqualToAnchor:host.keyboardLayoutGuide.topAnchor]
+    ]];
+    [commandPaletteView.queryField becomeFirstResponder]; [self setNeedsDisplay];
+}
 - (void)toggleHelp:(id)sender {
     if (!self.editor) return;
     [self hideEditMenuIfNeeded];
@@ -2710,7 +2762,8 @@ static void MiuIOSLoadOfflineContentRuleList(void (^completion)(WKContentRuleLis
     UIButton *redoBtn = createIconBtn(@"arrow.uturn.forward", NSLocalizedString(@"Redo", nil), @selector(handleRedo:));
     UIButton *tabBtn  = createIconBtn(@"arrow.right.to.line", NSLocalizedString(@"Tab", nil), @selector(handleTabKey:));
 
-    NSArray<UIView *> *buttons = @[fileBtn, editBtn, findBtn, viewBtn, undoBtn, redoBtn, tabBtn];
+    UIButton* paletteBtn = createIconBtn(@"terminal", NSLocalizedString(@"Command Palette", nil), @selector(showCommandPaletteAction:));
+    NSArray<UIView *> *buttons = @[fileBtn, editBtn, findBtn, viewBtn, paletteBtn, undoBtn, redoBtn, tabBtn];
     for (NSUInteger i = 0; i < buttons.count; ++i) {
         if (i > 0) {
             [stackView addArrangedSubview:createSeparator()];

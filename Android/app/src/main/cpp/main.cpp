@@ -35,6 +35,7 @@
 #include "compact_enc_det/compact_enc_det.h"
 #include "util/encodings/encodings.h"
 #include "MiuCore.h"
+#include "MiuPaletteEditing.h"
 #include "MiuSyntax.h"
 #include "MiuEmmet.h"
 #include "MiuPreview.h"
@@ -4273,6 +4274,7 @@ JNIEXPORT void JNICALL Java_jp_hack_miu_MainActivity_updateHorizontalMargins(JNI
         ensureCaretVisible(eng);
     }
 }
+#include "palette_jni.inl"
 JNIEXPORT void JNICALL Java_jp_hack_miu_MainActivity_cmdNewDocument(JNIEnv* env, jobject thiz) {
     std::unique_lock<std::mutex> lock(g_engineMutex);
     Engine* eng = waitEngineReady(lock, env, thiz);

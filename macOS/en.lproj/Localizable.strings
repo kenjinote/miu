@@ -71,3 +71,10 @@
 "Saving now will overwrite external changes made by another application." = "Saving now will overwrite external changes made by another application.";
 "Some characters cannot be represented in the current encoding." = "Some characters cannot be represented in the current encoding.";
 "Saving in the current encoding would replace unrepresentable characters with '?'. Choose Save as UTF-8 to preserve all characters losslessly." = "Saving in the current encoding would replace unrepresentable characters with '?'. Choose Save as UTF-8 to preserve all characters losslessly.";
+
+// Command palette
+"Command Palette" = "Command Palette";
+"Search commands…  :line" = "Search commands…  :line";
+"No matching commands" = "No matching commands";
+"Enter a positive line number" = "Enter a positive line number";
+"Symbol search is not available yet" = "Symbol search is not available yet";

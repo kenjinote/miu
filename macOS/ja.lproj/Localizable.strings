@@ -71,3 +71,10 @@
 "Saving now will overwrite external changes made by another application." = "このまま保存すると、他のアプリケーションによる変更が上書きされます。";
 "Some characters cannot be represented in the current encoding." = "現在の文字コードでは表現できない文字が含まれています。";
 "Saving in the current encoding would replace unrepresentable characters with '?'. Choose Save as UTF-8 to preserve all characters losslessly." = "現在の文字コードで保存すると、表現できない文字は '?' に置き換えられます。すべての文字を保持するには「UTF-8 で保存」を選択してください。";
+
+// Command palette
+"Command Palette" = "コマンドパレット";
+"Search commands…  :line" = "コマンドを検索…  :行番号";
+"No matching commands" = "該当するコマンドはありません";
+"Enter a positive line number" = "1以上の行番号を入力してください";
+"Symbol search is not available yet" = "シンボル検索はまだ利用できません";

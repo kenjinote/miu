@@ -1,0 +1,140 @@
+package jp.hack.miu;
+
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.text.Editable;
+import android.text.InputFilter;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.TextWatcher;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.inputmethod.BaseInputConnection;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import java.util.Locale;
+
+/** In-window overlay; the native EditText owns composition, selection and clipboard. */
+final class CommandPaletteOverlay extends FrameLayout {
+    private final MainActivity owner;
+    private final EditText query;
+    private final LinearLayout panel, rows;
+    private final ScrollView scroll;
+    private final String[] labels;
+    private final int[] recent;
+    private final int available, textColor, accent;
+    private String[] results = new String[0];
+    private int selected;
+    private int bottomInset, topInset;
+
+    CommandPaletteOverlay(MainActivity owner, int bg, int fg, int accent, int[] recent) {
+        super(owner);
+        this.owner=owner; this.textColor=fg; this.accent=accent; this.recent=recent;
+        available=owner.cmdPaletteAvailability();
+        String[] catalog=owner.cmdPaletteCatalog();
+        labels=new String[catalog.length/3];
+        boolean japanese=Locale.getDefault().getLanguage().equals("ja");
+        for(int i=0;i<labels.length;i++) {
+            int resource=getResources().getIdentifier(catalog[i*3],"string",owner.getPackageName());
+            labels[i]=resource==0 ? catalog[i*3+(japanese?2:1)] : getResources().getString(resource);
+        }
+        setClickable(true);
+        setOnClickListener(v -> owner.closeCommandPalette());
+        panel=new LinearLayout(owner); panel.setOrientation(LinearLayout.VERTICAL); panel.setPadding(dp(12),dp(8),dp(12),dp(8));
+        GradientDrawable background=new GradientDrawable(); background.setColor(bg); background.setCornerRadius(dp(10));
+        background.setStroke(dp(1),accent); panel.setBackground(background); panel.setElevation(dp(8)); panel.setOnClickListener(v -> {});
+        addView(panel,new FrameLayout.LayoutParams(dp(560),ViewGroup.LayoutParams.WRAP_CONTENT,Gravity.TOP|Gravity.CENTER_HORIZONTAL));
+        query=new EditText(owner); query.setSingleLine(true); query.setTextColor(fg); query.setHintTextColor((fg&0xffffff)|0x99000000);
+        query.setHint(R.string.palette_search); query.setContentDescription(owner.getString(R.string.palette_title));
+        query.setTextSize(16); query.setFilters(new InputFilter[]{new InputFilter.LengthFilter(128)});
+        query.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        query.setImeOptions(EditorInfo.IME_ACTION_GO|EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        panel.addView(query,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(48)));
+        scroll=new ScrollView(owner); rows=new LinearLayout(owner); rows.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(rows); panel.addView(scroll,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(8*40)));
+        query.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
+            public void onTextChanged(CharSequence s,int start,int before,int count) { refresh(); }
+            public void afterTextChanged(Editable s) {}
+        });
+        query.setOnKeyListener((v,key,event) -> {
+            if(event.getAction()!=KeyEvent.ACTION_DOWN || composing()) return false;
+            if(key==KeyEvent.KEYCODE_ESCAPE || (key==KeyEvent.KEYCODE_P && (event.isCtrlPressed()||event.isMetaPressed()) && event.isShiftPressed())) { owner.closeCommandPalette(); return true; }
+            if(key==KeyEvent.KEYCODE_DPAD_UP || key==KeyEvent.KEYCODE_DPAD_DOWN) {
+                selected=Math.max(0,Math.min(results.length/5-1,selected+(key==KeyEvent.KEYCODE_DPAD_UP?-1:1))); paintSelection(); return true;
+            }
+            if(key==KeyEvent.KEYCODE_ENTER || key==KeyEvent.KEYCODE_NUMPAD_ENTER) { execute(); return true; }
+            return false;
+        });
+        query.setOnEditorActionListener((v,id,event) -> { if(id==EditorInfo.IME_ACTION_GO) { execute(); return true; } return false; });
+        setOnApplyWindowInsetsListener((v,insets) -> {
+            if(android.os.Build.VERSION.SDK_INT>=30) {
+                bottomInset=insets.getInsets(WindowInsets.Type.ime()|WindowInsets.Type.systemBars()).bottom;
+                topInset=insets.getInsets(WindowInsets.Type.systemBars()).top;
+            } else { bottomInset=insets.getSystemWindowInsetBottom(); topInset=insets.getSystemWindowInsetTop(); }
+            resizePanel(); return insets;
+        });
+        refresh();
+        post(() -> {
+            if (!isAttachedToWindow() || owner.isFinishing() || owner.isDestroyed()) return;
+            query.requestFocus(); requestApplyInsets();
+            ((InputMethodManager)owner.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)).showSoftInput(query,InputMethodManager.SHOW_IMPLICIT);
+        });
+    }
+    private int dp(int n) { return Math.round(n*getResources().getDisplayMetrics().density); }
+    private boolean composing() { return BaseInputConnection.getComposingSpanStart(query.getText())>=0; }
+    @Override protected void onSizeChanged(int w,int h,int oldw,int oldh) { super.onSizeChanged(w,h,oldw,oldh); resizePanel(); }
+    private void resizePanel() {
+        if(panel==null || scroll==null) return;
+        FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)panel.getLayoutParams();
+        p.width=Math.max(1,Math.min(dp(560),getWidth()-dp(32))); p.topMargin=topInset+dp(8); panel.setLayoutParams(p);
+        LinearLayout.LayoutParams list=(LinearLayout.LayoutParams)scroll.getLayoutParams();
+        list.height=Math.max(dp(40),Math.min(dp(8*40),getHeight()-bottomInset-topInset-dp(88))); scroll.setLayoutParams(list);
+    }
+    private void refresh() {
+        results=owner.cmdPaletteSearch(query.getText().toString(),labels,recent,available);
+        if(results==null) results=new String[0]; selected=0; rows.removeAllViews();
+        if(results.length==0) {
+            TextView empty=new TextView(owner); empty.setText(R.string.palette_empty); empty.setTextColor(textColor); empty.setPadding(dp(8),dp(12),dp(8),dp(12)); rows.addView(empty);
+        }
+        for(int i=0;i<results.length/5;i++) {
+            final int index=i;
+            LinearLayout row=new LinearLayout(owner); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(8),0,dp(8),0);
+            TextView name=new TextView(owner); name.setTextSize(14); name.setTextColor(textColor); name.setSingleLine(true); name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            TextView badge=new TextView(owner); badge.setTextSize(12); badge.setTextColor(textColor); badge.setPadding(dp(12),0,0,0); badge.setSingleLine(true);
+            row.addView(name,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
+            row.addView(badge,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,ViewGroup.LayoutParams.WRAP_CONTENT));
+            String label=results[i*5+1], shortcut=results[i*5+2];
+            SpannableString text=new SpannableString(label);
+            long mask=new java.math.BigInteger(results[i*5+3]).longValue();
+            for(int k=0;k<label.length() && k<64;k++) if((mask&(1L<<k))!=0) {
+                text.setSpan(new ForegroundColorSpan(accent),k,k+1,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                text.setSpan(new StyleSpan(Typeface.BOLD),k,k+1,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            name.setText(text); badge.setText(shortcut); row.setContentDescription(label+" "+shortcut);
+            row.setOnClickListener(v -> { if(!composing()) { selected=index; execute(); } });
+            rows.addView(row,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(40)));
+        }
+        paintSelection();
+    }
+    private void paintSelection() {
+        for(int i=0;i<rows.getChildCount();i++) rows.getChildAt(i).setBackgroundColor(results.length>0 && i==selected ? (accent&0xffffff)|0x28000000 : Color.TRANSPARENT);
+        if(selected>=0 && selected<rows.getChildCount()) scroll.post(() -> { if(selected<rows.getChildCount()) rows.getChildAt(selected).requestRectangleOnScreen(new android.graphics.Rect(0,0,rows.getWidth(),dp(40)),true); });
+    }
+    private void execute() {
+        if(composing() || results.length==0 || selected>=results.length/5) return;
+        int id=Integer.parseInt(results[selected*5]), line=Integer.parseInt(results[selected*5+4]);
+        owner.closeCommandPalette(); owner.executePaletteCommand(id,line);
+    }
+}

@@ -54,6 +54,8 @@
 #include "../../include/MiuPreview.h"
 #endif
 
+#include "../../include/MiuPaletteEditing.h"
+
 extern const std::wstring APP_VERSION;
 extern const std::wstring APP_TITLE;
 
@@ -174,6 +176,10 @@ struct FileViewState {
 };
 
 struct Editor {
+    MiuCore::CommandPalette commandPalette;
+    std::function<bool(MiuCore::CommandId)> cbPaletteAction;
+    void prepareCommandPalette();
+    bool executePaletteCommand(MiuCore::CommandId id, int targetLine = 0);
     PieceTable pt;
     UndoManager undo;
     std::unique_ptr<MappedFile> fileMap;

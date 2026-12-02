@@ -4342,6 +4342,58 @@ void Editor::jumpToFileEdge(bool start, bool select) {
     if (cbNeedsDisplay) cbNeedsDisplay();
 }
 
+void Editor::prepareCommandPalette() {
+    commandPalette.available = 0;
+    if (!undo.undoStack.empty()) commandPalette.available |= MiuCore::NeedsUndo;
+    if (!undo.redoStack.empty()) commandPalette.available |= MiuCore::NeedsRedo;
+    for (const auto& c : cursors) if (c.hasSelection()) { commandPalette.available |= MiuCore::NeedsSelection; break; }
+    commandPalette.search("");
+}
+
+bool Editor::executePaletteCommand(MiuCore::CommandId id, int targetLine) {
+    using MiuCore::CommandId;
+    if (!MiuCore::commandDescriptor(id)) return false;
+    if (id == CommandId::GoToLine && targetLine > 0) {
+        if (lineStarts.empty()) return false;
+        size_t li = std::min(static_cast<size_t>(targetLine - 1), lineStarts.size() - 1);
+        rollbackPadding(); isRectSelecting = false;
+        cursors.assign(1, Cursor{lineStarts[li], lineStarts[li]});
+        ensureCaretVisible();
+    } else if (cbPaletteAction && cbPaletteAction(id)) {
+        // Native host owns file dialogs, search UI, and platform actions.
+    } else switch (id) {
+    case CommandId::Undo: performUndo(); break;
+    case CommandId::Redo: performRedo(); break;
+    case CommandId::Cut: cutToClipboard(); break;
+    case CommandId::Copy: copyToClipboard(); break;
+    case CommandId::Paste: pasteFromClipboard(); break;
+    case CommandId::SelectAll: selectAll(); break;
+    case CommandId::WordWrap: toggleWordWrap(); break;
+    case CommandId::Preview: togglePreview(); break;
+    case CommandId::Comment: toggleComment(); break;
+    case CommandId::Uppercase: convertSelectedText(true); break;
+    case CommandId::Lowercase: convertSelectedText(false); break;
+    case CommandId::JoinLines:
+    case CommandId::TrimWhitespace:
+        rollbackPadding(); isRectSelecting = false; activeEmmetSession.active = false;
+        if (MiuCore::applyPaletteLineTransform(pt, cursors, undo, lineStarts, id == CommandId::JoinLines)) {
+            rebuildLineStarts();
+            for (auto& c : cursors) { c.desiredX = getXFromPos(c.head); c.originalAnchorX = getXFromPos(c.anchor); }
+            updateDirtyFlag(); updateScrollBars(); ensureCaretVisible();
+            if (cbUpdatePreview && showPreview) cbUpdatePreview();
+        }
+        break;
+    case CommandId::ZoomIn: updateFont(currentFontSize + 1); break;
+    case CommandId::ZoomOut: updateFont(std::max(6.0f, currentFontSize - 1)); break;
+    case CommandId::ZoomReset: updateFont(14); break;
+    case CommandId::Help: showHelpPopup = true; break;
+    default: return false;
+    }
+    commandPalette.remember(id);
+    if (cbNeedsDisplay) cbNeedsDisplay();
+    return true;
+}
+
 void Editor::convertSelectedText(bool toUpper) {
     if (cursors.empty()) return;
     rollbackPadding();

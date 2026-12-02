@@ -53,4 +53,14 @@
     <string name="dialog_btn_dont_save">保存しない</string>
     <string name="dialog_btn_done">完了</string>
     <string name="help_text">miu v%1$s\n\n[ショートカット]\nF1                  ヘルプ\nCtrl+N               新規作成\nCtrl+O               開く\nCtrl+S/Shift+S       保存/名前を付けて保存\nCtrl+F/H             検索/置換\nF3 / Shift+F3       次/前を検索\nCtrl+G               指定行へ移動\nCtrl+B               対応するカッコにジャンプ\nCtrl+Z/Shift+Z       元に戻す/やり直し\nCtrl+X/C/V           切り取り/コピー/貼り付け\nCtrl+Shift+K         行削除\nCtrl+U/Shift+U       大文字/小文字へ変換\nCtrl+/               コメント切替\nAlt+Up/Down      行移動\nAlt+Shift+Up/Down   行コピー\nCtrl+Alt+Up/Down    マルチカーソル\nCtrl+D               単語選択 / 次を選択\nCtrl+A               すべて選択\nAlt+Drag / Ctrl+Alt+Shift+矢印  矩形選択\nAlt+Z / Alt+P       折り返し / プレビュー\nCtrl+ + / - / 0      ズーム / リセット\n</string>
+    <string name="palette_title">コマンドパレット</string>
+    <string name="palette_search">コマンドを検索…  :行番号</string>
+    <string name="palette_empty">該当するコマンドはありません</string>
+    <string name="palette_uppercase">大文字に変換</string>
+    <string name="palette_lowercase">小文字に変換</string>
+    <string name="palette_join_lines">行を結合</string>
+    <string name="palette_trim_whitespace">行末の空白を削除</string>
+    <string name="palette_zoom_in">拡大</string>
+    <string name="palette_zoom_out">縮小</string>
+    <string name="palette_zoom_reset">拡大率をリセット</string>
 </resources>

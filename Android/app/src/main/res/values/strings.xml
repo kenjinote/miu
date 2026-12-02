@@ -53,4 +53,14 @@
     <string name="dialog_btn_dont_save">Don\'t Save</string>
     <string name="dialog_btn_done">Done</string>
     <string name="help_text">miu v%1$s\n\n[Shortcuts]\nF1                  Help\nCtrl+N               New\nCtrl+O               Open\nCtrl+S/Shift+S       Save / Save As\nCtrl+F/H             Find/Replace\nF3 / Shift+F3       Find Next/Prev\nCtrl+G               Go To Line\nCtrl+B               Jump to matching bracket\nCtrl+Z/Shift+Z       Undo/Redo\nCtrl+X/C/V           Cut/Copy/Paste\nCtrl+Shift+K         Delete Line\nCtrl+U/Shift+U       Upper / Lower Case\nCtrl+/               Toggle Comment\nAlt+Up/Down      Move Line\nAlt+Shift+Up/Down   Copy Line\nCtrl+Alt+Up/Down    Multi-Cursor\nCtrl+D               Select Word / Next\nCtrl+A               Select All\nAlt+Drag / Ctrl+Alt+Shift+Arrow  Rect Select\nAlt+Z / Alt+P       Word Wrap / Preview\nCtrl+ + / - / 0      Zoom / Reset\n</string>
+    <string name="palette_title">Command Palette</string>
+    <string name="palette_search">Search commands…  :line</string>
+    <string name="palette_empty">No matching commands</string>
+    <string name="palette_uppercase">Uppercase</string>
+    <string name="palette_lowercase">Lowercase</string>
+    <string name="palette_join_lines">Join Lines</string>
+    <string name="palette_trim_whitespace">Trim Trailing Whitespace</string>
+    <string name="palette_zoom_in">Zoom In</string>
+    <string name="palette_zoom_out">Zoom Out</string>
+    <string name="palette_zoom_reset">Reset Zoom</string>
 </resources>

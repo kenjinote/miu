@@ -1,6 +1,7 @@
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
 #import "EditorCore.h"
+#import "CommandPaletteViews.h"
 
 static NSString *const kMiuRectangularSelectionType = @"jp.hack.miu.rectangular";
 static NSString *const kMiuLineSelectionType = @"jp.hack.miu.lineselection";
@@ -213,6 +214,7 @@ static void MiuLoadOfflineContentRuleList(void (^completion)(WKContentRuleList *
 - (void)togglePreviewAction:(id)sender;
 - (void)toggleAlwaysOnTopAction:(id)sender;
 - (void)showHelpAction:(id)sender;
+- (void)showCommandPaletteAction:(id)sender;
 @end
 
 @implementation MiuPreviewMessageHandler
@@ -591,6 +593,7 @@ static void MiuLoadOfflineContentRuleList(void (^completion)(WKContentRuleList *
 @end
 
 @implementation EditorView {
+    MiuCommandPaletteView* commandPaletteView;
     NSPoint boxSelectStartPoint;
     NSPoint dragStartPoint;
     BOOL isPotentialDragMove;
@@ -1316,6 +1319,36 @@ static void MiuLoadOfflineContentRuleList(void (^completion)(WKContentRuleList *
     }
 }
 - (void)toggleAlwaysOnTopAction:(id)sender { if (editor) { editor->toggleAlwaysOnTop(); [self setNeedsDisplay:YES]; } }
+- (void)showCommandPaletteAction:(id)sender {
+    if (!editor) return;
+    if (commandPaletteView.superview) { [commandPaletteView close]; return; }
+    if ([self hasMarkedText]) { [self unmarkText]; [[self inputContext] discardMarkedText]; }
+    editor->showHelpPopup = false;
+    MiuPreparePalette(editor.get());
+    NSView* host = self.superview ?: self;
+    commandPaletteView = [[MiuCommandPaletteView alloc] initWithFrame:host.bounds];
+    commandPaletteView.editor = editor.get(); commandPaletteView.returnView = self;
+    __weak EditorView* weakSelf = self;
+    editor->cbPaletteAction = [weakSelf](MiuCore::CommandId id) -> bool {
+        EditorView* view = weakSelf; if (!view) return false;
+        using MiuCore::CommandId;
+        switch(id) {
+        case CommandId::NewFile: [NSApp sendAction:@selector(newDocument:) to:nil from:view]; break;
+        case CommandId::Open: [NSApp sendAction:@selector(openDocument:) to:nil from:view]; break;
+        case CommandId::Save: [view saveDocument:nil]; break;
+        case CommandId::SaveAs: [view saveDocumentAs:nil]; break;
+        case CommandId::Find: [view showFindAction:nil]; break;
+        case CommandId::Replace: [view showReplaceAction:nil]; break;
+        case CommandId::GoToLine: [view showGoToLineAction:nil]; break;
+        default: return false;
+        }
+        return true;
+    };
+    [host addSubview:commandPaletteView positioned:NSWindowAbove relativeTo:nil];
+    [commandPaletteView setNeedsLayout:YES]; [commandPaletteView layoutSubtreeIfNeeded];
+    [self.window makeFirstResponder:commandPaletteView.queryField];
+    [self setNeedsDisplay:YES];
+}
 - (void)showHelpAction:(id)sender { if (editor) { editor->showHelpPopup = !editor->showHelpPopup; [self setNeedsDisplay:YES]; } }
 - (void)saveDocument:(id)sender {
     if (!editor) return;
@@ -1824,6 +1857,8 @@ static void MiuLoadOfflineContentRuleList(void (^completion)(WKContentRuleList *
     bool shift = ([e modifierFlags] & NSEventModifierFlagShift) != 0;
     bool ctrl = ([e modifierFlags] & NSEventModifierFlagControl) != 0;
     bool opt = ([e modifierFlags] & NSEventModifierFlagOption) != 0;
+
+    if (cmd && shift && !opt && !ctrl && code == 35) { [self showCommandPaletteAction:nil]; return; }
 
     if (editor->showHelpPopup) {
         editor->showHelpPopup = false;
@@ -2533,6 +2568,8 @@ static void MiuLoadOfflineContentRuleList(void (^completion)(WKContentRuleList *
     [mainMenu addItem:viewMenuItem];
     NSMenu *viewMenu = [[NSMenu alloc] initWithTitle:NSLocalizedString(@"View", @"表示")];
     [viewMenuItem setSubmenu:viewMenu];
+    NSMenuItem* paletteItem = [viewMenu addItemWithTitle:NSLocalizedString(@"Command Palette", nil) action:@selector(showCommandPaletteAction:) keyEquivalent:@"p"];
+    paletteItem.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift;
     NSMenuItem *wrapItem = [viewMenu addItemWithTitle:NSLocalizedString(@"Word Wrap", @"折り返し") action:@selector(toggleWordWrapAction:) keyEquivalent:@"z"];
     [wrapItem setKeyEquivalentModifierMask:NSEventModifierFlagOption];
     NSMenuItem *prevItem = [viewMenu addItemWithTitle:NSLocalizedString(@"Live Preview", @"プレビュー") action:@selector(togglePreviewAction:) keyEquivalent:@"p"];
@@ -2670,6 +2707,10 @@ static void MiuLoadOfflineContentRuleList(void (^completion)(WKContentRuleList *
 }
 
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)sender { return YES; }
+- (void)showCommandPaletteAction:(id)sender {
+    EditorView* view = [self activeEditorView];
+    if (view) [view showCommandPaletteAction:sender];
+}
 
 - (BOOL)windowShouldClose:(NSWindow *)sender {
     EditorView *v = [self findEditorViewInWindow:sender];
