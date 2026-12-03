@@ -67,6 +67,7 @@ ARM64クロスコンパイルはコンパイル検証のみです。x64ホスト
 Androidのパレット文言は既存の全対応言語に収録しています。
 
 Android CIではAPI 35のエミュレーターで `CommandPaletteTest` も実行します。
+実画面の確認結果、CIの証拠、未確認項目は [コマンドパレット検証記録](COMMAND_PALETTE_VALIDATION.md) に記載しています。
 実際のEditText/InputConnectionとJNIを通して、変換中のEnter/Esc、検索による文書の
 不変性、ショートカットの分離、行移動、行結合、空白除去、Undo/Redo、MRU、繰り返し開閉を
 検証します。これはIMEの変換中状態を自動生成する試験であり、各ベンダーのIME候補窓を
