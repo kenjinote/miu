@@ -1,6 +1,9 @@
 name: App Store release status
 on:
   workflow_dispatch:
+  push:
+    branches: ['codex/release-*']
+    paths: ['.github/workflows/appstore-status.yml']
 permissions:
   contents: read
 jobs:
