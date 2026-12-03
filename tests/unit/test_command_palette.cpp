@@ -1,5 +1,6 @@
 #include "miu_test_harness.h"
 #include "editor_test_support.h"
+#include "MiuPaletteInput.h"
 #include <chrono>
 #include <random>
 #include <set>
@@ -14,6 +15,39 @@
 
 using MiuCore::CommandId;
 using MiuCore::CommandPalette;
+static void inputTests() {
+    MiuCore::PaletteInput p;
+    CHECK(p.scrollForCaret(700,80,80,528)==0,"short replacement resets stale horizontal scroll");
+    CHECK(p.scrollForCaret(0,800,800,528)==274,"long query keeps caret at visible right edge");
+    CHECK(p.scrollForCaret(274,0,800,528)==0,"Home scrolls the query back to the start");
+    p.replace(u"save as"); p.move(false,false,true);
+    CHECK(p.value.head==5,"query Ctrl+Left uses word boundary");
+    p.move(false,true,true); p.replace(u"open ");
+    CHECK(p.value.text==u"open as","query replacement respects selection");
+    p.undo(); CHECK(p.value.text==u"save as","query undo restores text");
+    p.undo(true); CHECK(p.value.text==u"open as","query redo restores replacement");
+    p.selectAll(); p.replace(u"a\U0001f600b"); p.select(3); p.erase(false);
+    CHECK(p.value.text==u"ab" && p.value.head==1,"backspace removes a complete surrogate pair");
+    p.undo(); CHECK(p.value.text==u"a\U0001f600b" && p.value.head==3 && p.value.anchor==3,"undo restores original caret before deletion");
+    p.select(1); p.move(true,true,false);
+    CHECK(p.value.head==3 && p.start()==1,"shift selection never splits a surrogate pair");
+    p.beginComposition(); p.composition=u"\u3042"; p.compositionCursor=1;
+    CHECK(p.display()==u"a\u3042b" && p.value.text==u"a\U0001f600b","preedit replaces selection visually without modifying committed text");
+    CHECK(p.displayCaret()==2,"composition caret follows the IME offset");
+    p.cancelComposition(); CHECK(p.value.text==u"a\U0001f600b" && p.start()==1 && p.end()==3,"cancel restores the original query and selection");
+    p.beginComposition(); p.commitComposition(u"\u884c"); p.cancelComposition();
+    CHECK(p.value.text==u"a\u884cb","IME result replaces selection exactly once");
+    p.undo(); CHECK(p.value.text==u"a\U0001f600b","IME commit is a single undo step");
+    p={}; p.replace(std::u16string(127,u'x')); p.replace(u"\U0001f600");
+    CHECK(p.value.text.size()==127,"length limit never stores half a surrogate pair");
+    p.replace(u"y"); p.replace(u"z"); CHECK(p.value.text.size()==128,"query length is bounded");
+    p.selectAll(); p.replace(u"a\r\nb\t\x0001"); CHECK(p.value.text==u"ab","clipboard control characters cannot create extra lines");
+    p={}; p.replace(u"ab"); p.select(0); p.erase(false); p.select(2); p.erase(true);
+    CHECK(p.past.size()==1,"boundary deletion creates no empty undo records");
+    p.erase(false,true); CHECK(p.value.text.empty(),"Ctrl+Backspace deletes one word");
+    for (int i=0;i<100;++i) { p.selectAll(); p.replace(i%2 ? u"a" : u"b"); }
+    CHECK(p.past.size()==64,"query undo history is bounded");
+}
 static void expectFirst(CommandPalette& p, const std::string& query, CommandId id) {
     p.search(query); CHECK(p.current() == id, "first result for '"+query+"'");
 }
@@ -154,4 +188,4 @@ static void largeDocumentTest() {
     if(data) munmap(const_cast<char*>(data),bytes); if(file>=0) ::close(file);
 #endif
 }
-int main() { modelTests(); editingTests(); largeDocumentTest(); return miu_test::finish(); }
+int main() { inputTests(); modelTests(); editingTests(); largeDocumentTest(); return miu_test::finish(); }
