@@ -87,9 +87,12 @@ void openCommandPalette() {
         }
     }
     commandPalette.search("");
-    paletteEdit = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL,
+    // The parent uses WS_EX_NOREDIRECTIONBITMAP/DirectComposition. Give the GDI
+    // edit its own redirected surface so its text and IME caret remain visible.
+    paletteEdit = CreateWindowExW(WS_EX_LAYERED, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL,
         0, 0, 1, 1, hwnd, reinterpret_cast<HMENU>(7301), GetModuleHandle(nullptr), nullptr);
     if (!paletteEdit) return;
+    SetLayeredWindowAttributes(paletteEdit, 0, 255, LWA_ALPHA);
     SetWindowSubclass(paletteEdit, paletteEditProc, 7301, reinterpret_cast<DWORD_PTR>(this));
     SendMessageW(paletteEdit, EM_SETLIMITTEXT, 128, 0);
     SendMessageW(paletteEdit, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(paletteJapanese() ? L"\u30b3\u30de\u30f3\u30c9\u3092\u691c\u7d22\u2026  :\u884c\u756a\u53f7" : L"Search commands\u2026  :line"));

@@ -72,7 +72,8 @@ public class MainActivity extends NativeActivity {
     public native int cmdPaletteAvailability();
     public native String[] cmdPaletteSearch(String query, String[] labels, int[] recent, int available);
     public native boolean cmdExecuteCommandById(int id);
-    private CommandPaletteOverlay commandPaletteOverlay;
+    CommandPaletteOverlay commandPaletteOverlay;
+    private PopupWindow commandPalettePopup;
     private final int[] paletteRecent = new int[10];
 
     private void showCommandPalette() {
@@ -85,14 +86,22 @@ public class MainActivity extends NativeActivity {
         if(toolbarPopup!=null) toolbarPopup.dismiss();
         finishComposingTextNative();
         commandPaletteOverlay=new CommandPaletteOverlay(this,sysGutterBgColor,sysTextColor,sysAccentColor,paletteRecent);
-        addContentView(commandPaletteOverlay,new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
+        // NativeActivity owns the window surface for Vulkan; ordinary content
+        // views cannot composite over it. Use an attached native panel, as the
+        // existing floating toolbar does, without a Dialog, Activity or WebView.
+        commandPalettePopup=new PopupWindow(commandPaletteOverlay,ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT,true);
+        commandPalettePopup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        commandPalettePopup.setInputMethodMode(PopupWindow.INPUT_METHOD_NEEDED);
+        commandPalettePopup.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        commandPalettePopup.setOnDismissListener(() -> {
+            commandPalettePopup=null;
+            commandPaletteOverlay=null;
+            if(imeView!=null) imeView.requestFocus();
+        });
+        commandPalettePopup.showAtLocation(rootView,Gravity.TOP|Gravity.LEFT,0,0);
     }
     void closeCommandPalette() {
-        if(commandPaletteOverlay==null) return;
-        ViewGroup parent=(ViewGroup)commandPaletteOverlay.getParent();
-        if(parent!=null) parent.removeView(commandPaletteOverlay);
-        commandPaletteOverlay=null;
-        if(imeView!=null) imeView.requestFocus();
+        if(commandPalettePopup!=null) commandPalettePopup.dismiss();
     }
     void executePaletteCommand(int id,int line) {
         switch(id) {

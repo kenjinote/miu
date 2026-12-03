@@ -35,7 +35,7 @@ public class CommandPaletteTest {
         return null;
     }
     private static CommandPaletteOverlay palette(MainActivity a) {
-        return find(a.getWindow().getDecorView(),CommandPaletteOverlay.class);
+        return a.commandPaletteOverlay;
     }
     private static EditText query(MainActivity a) {
         assertNotNull(palette(a));
@@ -93,6 +93,8 @@ public class CommandPaletteTest {
             scenario.onActivity(a -> {
                 CommandPaletteOverlay overlay=palette(a);
                 assertTrue(overlay.getWidth()>0 && overlay.getHeight()>0);
+                assertTrue(query(a).isShown());
+                assertTrue(query(a).hasWindowFocus());
                 assertTrue(query(a).hasFocus());
                 query(a).setText("ttw");
             });
