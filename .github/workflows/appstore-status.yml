@@ -1,0 +1,48 @@
+name: App Store release status
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'pyjwt>=2.8,<3' 'cryptography>=42' 'requests>=2.31,<3'
+      - name: Read versions and build processing status
+        env:
+          APPSTORE_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          APPSTORE_KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          APPSTORE_PRIVATE_KEY: ${{ secrets.APPSTORE_PRIVATE_KEY }}
+        run: |
+          python - <<'PY'
+          import sys, json, requests
+          sys.path.insert(0, 'scripts')
+          from appstore_metadata_sync import get_headers, get_app_id, BASE_URL
+          headers = get_headers()
+          app_id, name = get_app_id(headers)
+          result = {'appId': app_id, 'name': name}
+          for kind, query in [
+              ('appStoreVersions', f'/apps/{app_id}/appStoreVersions?limit=200'),
+              ('builds', f'/builds?filter[app]={app_id}&sort=-uploadedDate&limit=50&include=preReleaseVersion'),
+          ]:
+              r = requests.get(BASE_URL+query, headers=headers, timeout=60)
+              r.raise_for_status()
+              result[kind] = r.json()
+          with open('appstore-status.json', 'w') as f:
+              json.dump(result, f, indent=2)
+          for version in result['appStoreVersions']['data']:
+              a = version['attributes']
+              print(a['platform'], a['versionString'], a['appStoreState'], a.get('releaseType'))
+          for build in result['builds']['data'][:12]:
+              a = build['attributes']
+              print('Build', a['version'], a['processingState'], a['uploadedDate'])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: appstore-status
+          path: appstore-status.json
