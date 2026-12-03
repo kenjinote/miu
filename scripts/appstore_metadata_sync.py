@@ -1792,6 +1792,8 @@ def main():
         target_platforms = ["IOS", "MAC_OS"]
     print(f"Target platforms for version sync & submission: {target_platforms}")
     targets = get_or_create_editable_versions(app_id, headers, target_platforms=target_platforms)
+    if {target[0] for target in targets} != set(target_platforms) or any(target[2] != TARGET_VERSION for target in targets):
+        raise RuntimeError("Could not prepare the exact requested version on every target platform")
 
     total_ok = 0
     total_fail = 0
@@ -1802,6 +1804,8 @@ def main():
         total_ok += ok
         total_fail += fail
 
+    if total_fail:
+        raise RuntimeError(f"Refusing submission: {total_fail} localized metadata updates failed")
     if "--submit" in sys.argv:
         attach_build_and_submit(app_id, targets)
     else:
