@@ -1,0 +1,170 @@
+{
+  "version": "1.0.58",
+  "languages": {
+    "ja": {
+      "name": "日本語",
+      "common": "ファジー検索と最近使ったコマンドに対応したコマンドパレットを追加しました。行番号への移動、行結合、行末空白の削除を素早く実行できます。キーボード・日本語IME入力と編集画面への復帰を改善しました。",
+      "windows": "Windows版では、半透明パレットの視認性を改善し、検索入力欄のデザインを統一しました。"
+    },
+    "en": {
+      "name": "English",
+      "common": "Added a command palette with fuzzy search and recent commands. Quickly jump to a line, join lines and trim trailing whitespace. Improved keyboard and IME input and the return to editing.",
+      "windows": "On Windows, improved the readability of the translucent palette and gave the search field a consistent design."
+    },
+    "zh-Hans": {
+      "name": "简体中文",
+      "common": "新增支持模糊搜索和最近使用命令的命令面板。可快速跳转到指定行、合并行及删除行尾空白。改进了键盘和输入法输入，以及返回编辑区的体验。",
+      "windows": "Windows 版改进了半透明命令面板的可读性，并统一了搜索输入框的设计。"
+    },
+    "zh-Hant": {
+      "name": "繁體中文",
+      "common": "新增支援模糊搜尋與最近使用指令的指令面板。可快速跳至指定行、合併行及刪除行尾空白。改善了鍵盤和輸入法輸入，以及返回編輯區的體驗。",
+      "windows": "Windows 版改善了半透明指令面板的可讀性，並統一了搜尋輸入欄的設計。"
+    },
+    "ko": {
+      "name": "한국어",
+      "common": "퍼지 검색과 최근 사용 명령을 지원하는 명령 팔레트를 추가했습니다. 줄 이동, 줄 합치기, 줄 끝 공백 제거를 빠르게 실행할 수 있습니다. 키보드 및 IME 입력과 편집 화면으로의 복귀를 개선했습니다.",
+      "windows": "Windows에서 반투명 팔레트의 가독성을 개선하고 검색 입력란의 디자인을 통일했습니다."
+    },
+    "de": {
+      "name": "Deutsch",
+      "common": "Eine Befehlspalette mit unscharfer Suche und zuletzt verwendeten Befehlen wurde hinzugefügt. Springen Sie schnell zu einer Zeile, verbinden Sie Zeilen und entfernen Sie Leerzeichen am Zeilenende. Tastatur- und IME-Eingabe sowie die Rückkehr zum Bearbeiten wurden verbessert.",
+      "windows": "Unter Windows wurden die Lesbarkeit der transparenten Palette und das einheitliche Design des Suchfelds verbessert."
+    },
+    "fr": {
+      "name": "Français",
+      "common": "Ajout d’une palette de commandes avec recherche approximative et commandes récentes. Accédez rapidement à une ligne, fusionnez des lignes et supprimez les espaces en fin de ligne. Amélioration de la saisie au clavier et avec un IME, ainsi que du retour à l’édition.",
+      "windows": "Sous Windows, la palette translucide est plus lisible et le champ de recherche adopte un style harmonisé."
+    },
+    "es": {
+      "name": "Español",
+      "common": "Se ha añadido una paleta de comandos con búsqueda aproximada y comandos recientes. Salta a una línea, une líneas y elimina los espacios al final de línea rápidamente. Se han mejorado la entrada por teclado e IME y el regreso a la edición.",
+      "windows": "En Windows, se ha mejorado la legibilidad de la paleta translúcida y se ha unificado el diseño del campo de búsqueda."
+    },
+    "it": {
+      "name": "Italiano",
+      "common": "Aggiunta una palette dei comandi con ricerca approssimativa e comandi recenti. Passa rapidamente a una riga, unisci righe ed elimina gli spazi a fine riga. Migliorati l’input da tastiera e IME e il ritorno alla modifica.",
+      "windows": "Su Windows, migliorata la leggibilità della palette semitrasparente e uniformato il design del campo di ricerca."
+    },
+    "pt": {
+      "name": "Português",
+      "common": "Adicionada uma paleta de comandos com pesquisa aproximada e comandos recentes. Vá rapidamente para uma linha, una linhas e remova espaços no fim das linhas. Melhoradas a entrada por teclado e IME e a volta à edição.",
+      "windows": "No Windows, a paleta translúcida ficou mais legível e o campo de pesquisa ganhou um design uniforme."
+    },
+    "ru": {
+      "name": "Русский",
+      "common": "Добавлена палитра команд с нечётким поиском и недавно использованными командами. Быстро переходите к строке, объединяйте строки и удаляйте пробелы в конце строк. Улучшены ввод с клавиатуры и через IME, а также возврат к редактированию.",
+      "windows": "В Windows улучшена читаемость полупрозрачной палитры, а поле поиска получило единое оформление."
+    },
+    "nl": {
+      "name": "Nederlands",
+      "common": "Een opdrachtenpalet met zoeken bij benadering en recente opdrachten toegevoegd. Ga snel naar een regel, voeg regels samen en verwijder witruimte aan het regeleinde. Toetsenbord- en IME-invoer en de terugkeer naar bewerken zijn verbeterd.",
+      "windows": "In Windows is het doorschijnende palet beter leesbaar en heeft het zoekveld een bijpassend ontwerp."
+    },
+    "sv": {
+      "name": "Svenska",
+      "common": "En kommandopalett med ungefärlig sökning och senaste kommandon har lagts till. Hoppa snabbt till en rad, slå ihop rader och ta bort blanksteg i slutet av rader. Tangentbords- och IME-inmatning samt återgången till redigering har förbättrats.",
+      "windows": "I Windows har den halvgenomskinliga palettens läsbarhet förbättrats och sökfältet fått en enhetlig utformning."
+    },
+    "da": {
+      "name": "Dansk",
+      "common": "Tilføjet en kommandopalet med tilnærmet søgning og seneste kommandoer. Gå hurtigt til en linje, sammenføj linjer, og fjern mellemrum sidst på linjerne. Tastatur- og IME-input samt tilbagevenden til redigering er forbedret.",
+      "windows": "På Windows er den halvgennemsigtige palet blevet mere læsbar, og søgefeltet har fået et ensartet design."
+    },
+    "no": {
+      "name": "Norsk bokmål",
+      "common": "Lagt til en kommandopalett med omtrentlig søk og nylig brukte kommandoer. Gå raskt til en linje, slå sammen linjer og fjern mellomrom på slutten av linjer. Tastatur- og IME-inndata samt retur til redigering er forbedret.",
+      "windows": "På Windows er den gjennomskinnelige paletten mer lesbar, og søkefeltet har fått et enhetlig design."
+    },
+    "fi": {
+      "name": "Suomi",
+      "common": "Lisätty komentopaletti, jossa on sumea haku ja viimeksi käytetyt komennot. Siirry nopeasti riville, yhdistä rivejä ja poista rivien lopun välilyönnit. Näppäimistö- ja IME-syöttöä sekä muokkaukseen palaamista on parannettu.",
+      "windows": "Windowsissa läpikuultavan paletin luettavuutta on parannettu ja hakukentän ulkoasua yhtenäistetty."
+    },
+    "pl": {
+      "name": "Polski",
+      "common": "Dodano paletę poleceń z wyszukiwaniem przybliżonym i ostatnio używanymi poleceniami. Szybko przechodź do wiersza, łącz wiersze i usuwaj białe znaki na ich końcach. Ulepszono wprowadzanie z klawiatury i przez IME oraz powrót do edycji.",
+      "windows": "W Windows poprawiono czytelność półprzezroczystej palety i ujednolicono wygląd pola wyszukiwania."
+    },
+    "cs": {
+      "name": "Čeština",
+      "common": "Přidána paleta příkazů s přibližným vyhledáváním a nedávnými příkazy. Rychle přejděte na řádek, spojte řádky a odstraňte mezery na konci řádků. Vylepšeno zadávání z klávesnice a pomocí IME i návrat k úpravám.",
+      "windows": "Ve Windows byla zlepšena čitelnost průsvitné palety a sjednocen vzhled vyhledávacího pole."
+    },
+    "sk": {
+      "name": "Slovenčina",
+      "common": "Pridaná paleta príkazov s približným vyhľadávaním a nedávnymi príkazmi. Rýchlo prejdite na riadok, spojte riadky a odstráňte medzery na konci riadkov. Vylepšené zadávanie z klávesnice a cez IME aj návrat k úpravám.",
+      "windows": "Vo Windows sa zlepšila čitateľnosť priesvitnej palety a zjednotil sa vzhľad vyhľadávacieho poľa."
+    },
+    "hu": {
+      "name": "Magyar",
+      "common": "Új parancspaletta közelítő kereséssel és a legutóbbi parancsokkal. Gyors ugrás egy sorra, sorok egyesítése és sorvégi szóközök eltávolítása. Javult a billentyűzetes és IME-bevitel, valamint a visszatérés a szerkesztéshez.",
+      "windows": "Windows alatt javult az áttetsző paletta olvashatósága, a keresőmező pedig egységes megjelenést kapott."
+    },
+    "ro": {
+      "name": "Română",
+      "common": "Am adăugat o paletă de comenzi cu căutare aproximativă și comenzi recente. Accesați rapid un rând, uniți rânduri și eliminați spațiile de la sfârșitul lor. Am îmbunătățit introducerea de la tastatură și prin IME, precum și revenirea la editare.",
+      "windows": "Pe Windows, paleta translucidă este mai lizibilă, iar câmpul de căutare are un aspect unitar."
+    },
+    "el": {
+      "name": "Ελληνικά",
+      "common": "Προστέθηκε παλέτα εντολών με ασαφή αναζήτηση και πρόσφατες εντολές. Μεταβείτε γρήγορα σε μια γραμμή, ενώστε γραμμές και αφαιρέστε τα κενά στο τέλος τους. Βελτιώθηκαν η εισαγωγή μέσω πληκτρολογίου και IME και η επιστροφή στην επεξεργασία.",
+      "windows": "Στα Windows βελτιώθηκε η αναγνωσιμότητα της ημιδιαφανούς παλέτας και ενοποιήθηκε η σχεδίαση του πεδίου αναζήτησης."
+    },
+    "tr": {
+      "name": "Türkçe",
+      "common": "Yaklaşık arama ve son kullanılan komutları destekleyen bir komut paleti eklendi. Bir satıra hızla gidin, satırları birleştirin ve satır sonundaki boşlukları temizleyin. Klavye ve IME girişi ile düzenlemeye dönüş iyileştirildi.",
+      "windows": "Windows’ta yarı saydam paletin okunabilirliği iyileştirildi ve arama alanının tasarımı bütünleştirildi."
+    },
+    "uk": {
+      "name": "Українська",
+      "common": "Додано палітру команд із нечітким пошуком і нещодавно використаними командами. Швидко переходьте до рядка, об’єднуйте рядки та видаляйте пробіли в їх кінці. Покращено введення з клавіатури й через IME та повернення до редагування.",
+      "windows": "У Windows покращено читабельність напівпрозорої палітри й узгоджено оформлення поля пошуку."
+    },
+    "vi": {
+      "name": "Tiếng Việt",
+      "common": "Đã thêm bảng lệnh hỗ trợ tìm kiếm gần đúng và các lệnh gần đây. Nhanh chóng chuyển đến dòng, nối dòng và xóa khoảng trắng cuối dòng. Cải thiện nhập liệu bằng bàn phím, IME và việc quay lại chỉnh sửa.",
+      "windows": "Trên Windows, bảng lệnh bán trong suốt dễ đọc hơn và ô tìm kiếm có thiết kế đồng nhất."
+    },
+    "th": {
+      "name": "ไทย",
+      "common": "เพิ่มแผงคำสั่งที่รองรับการค้นหาแบบใกล้เคียงและคำสั่งที่ใช้ล่าสุด ไปยังบรรทัด รวมบรรทัด และลบช่องว่างท้ายบรรทัดได้อย่างรวดเร็ว ปรับปรุงการป้อนข้อมูลด้วยแป้นพิมพ์และ IME รวมถึงการกลับไปแก้ไขข้อความ",
+      "windows": "บน Windows ปรับปรุงให้อ่านแผงคำสั่งกึ่งโปร่งใสได้ง่ายขึ้น และออกแบบช่องค้นหาให้กลมกลืนกัน"
+    },
+    "id": {
+      "name": "Bahasa Indonesia",
+      "common": "Menambahkan palet perintah dengan pencarian perkiraan dan perintah terbaru. Lompat ke baris, gabungkan baris, dan hapus spasi di akhir baris dengan cepat. Input keyboard dan IME serta kembali ke pengeditan telah ditingkatkan.",
+      "windows": "Di Windows, palet transparan kini lebih mudah dibaca dan kolom pencarian memiliki desain yang serasi."
+    },
+    "ms": {
+      "name": "Bahasa Melayu",
+      "common": "Menambah palet arahan dengan carian anggaran dan arahan terkini. Pergi ke baris, gabungkan baris dan buang ruang di hujung baris dengan pantas. Input papan kekunci dan IME serta kembali ke penyuntingan telah ditambah baik.",
+      "windows": "Pada Windows, palet lut sinar kini lebih mudah dibaca dan medan carian mempunyai reka bentuk yang seragam."
+    },
+    "hi": {
+      "name": "हिन्दी",
+      "common": "अनुमानित खोज और हाल में इस्तेमाल किए गए कमांड वाला कमांड पैलेट जोड़ा गया है। किसी पंक्ति पर तुरंत जाएँ, पंक्तियाँ जोड़ें और पंक्तियों के अंत के खाली स्थान हटाएँ। कीबोर्ड और IME इनपुट तथा संपादन पर लौटने के अनुभव को बेहतर बनाया गया है।",
+      "windows": "Windows पर पारदर्शी पैलेट को पढ़ना आसान बनाया गया है और खोज फ़ील्ड का डिज़ाइन एक जैसा किया गया है।"
+    },
+    "ar": {
+      "name": "العربية",
+      "common": "أُضيفت لوحة أوامر تدعم البحث التقريبي والأوامر الأخيرة. انتقل بسرعة إلى سطر، وادمج الأسطر، وأزل المسافات في نهاياتها. حُسّن الإدخال بلوحة المفاتيح وIME والعودة إلى التحرير.",
+      "windows": "في Windows، تحسنت قراءة لوحة الأوامر شبه الشفافة وأصبح تصميم حقل البحث متناسقًا."
+    },
+    "he": {
+      "name": "עברית",
+      "common": "נוספה לוחית פקודות עם חיפוש מקורב ופקודות אחרונות. אפשר לעבור במהירות לשורה, למזג שורות ולהסיר רווחים בסופן. שופרו הקלט מהמקלדת ובאמצעות IME והחזרה לעריכה.",
+      "windows": "ב-Windows שופרה הקריאות של לוחית הפקודות השקופה למחצה ועיצוב שדה החיפוש הותאם אליה."
+    },
+    "hy": {
+      "name": "Հայերեն",
+      "common": "Ավելացվել է հրամանների վահանակ՝ մոտավոր որոնմամբ և վերջին հրամաններով։ Արագ անցեք տողին, միացրեք տողերը և հեռացրեք տողավերջի բացատները։ Բարելավվել են ստեղնաշարով ու IME-ով մուտքագրումը և խմբագրմանը վերադարձը։",
+      "windows": "Windows-ում բարելավվել է կիսաթափանցիկ վահանակի ընթեռնելիությունը և միասնականացվել է որոնման դաշտի ձևավորումը։"
+    },
+    "yo": {
+      "name": "Yorùbá",
+      "common": "A ti fi pánẹ́ẹ̀lì àṣẹ kún un pẹ̀lú ìwádìí tó gba ọ̀rọ̀ tó jọra àti àwọn àṣẹ tí a lò láìpẹ́. Lọ sí ìlà kan, so àwọn ìlà pọ̀, kí o sì yọ àlàfo ní ìparí ìlà kúrò ní kíákíá. A ti mú ìtẹ̀wọlé keyboard àti IME àti ìpadà sí àtúnṣe dára sí i.",
+      "windows": "Lórí Windows, pánẹ́ẹ̀lì àṣẹ tó ń jẹ́ kí ẹ̀yìn rẹ̀ hàn díẹ̀ rọrùn láti kà, apótí ìwádìí sì ní àwòrán tó bá a mu."
+    }
+  }
+}
