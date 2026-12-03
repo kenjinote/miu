@@ -32,7 +32,7 @@
 #include <arm_neon.h>
 #endif
 
-const std::wstring APP_VERSION = L"v1.0.56";
+const std::wstring APP_VERSION = L"v1.0.58";
 const std::wstring APP_TITLE = L"miu";
 
 using MiuCore::SanitizeUtf8;

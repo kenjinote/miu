@@ -26,6 +26,7 @@ if SCRIPT_DIR not in sys.path:
 PACKAGE_NAME = "jp.hack.miu"
 DEFAULT_KEY_PATH = os.path.join(SCRIPT_DIR, "google_play_service_account.json")
 import appstore_metadata_sync as ams
+from release_notes import store_notes
 
 Image = ImageDraw = ImageFilter = ImageFont = None
 ass = None
@@ -71,10 +72,7 @@ AR_DESC = """miu هو محرر نصوص وأكواد بسيط وخفيف، مص�
 • خصوصية تامة
 بدون إعلانات، وبدون تتبع، وبدون جمع بيانات. جميع الميزات تعمل بنسبة 100% دون اتصال بالإنترنت على جهازك."""
 
-AR_WHATS_NEW = """الجديد في miu v1.0.56
-• تفعيل تشغيل وسوم <script> لمقتطفات HTML غير المحفوظة (<canvas> و<div> و<script> و<style> وغيرها) على جميع المنصات.
-• توحيد سياسة CSP لمعاينة HTML على macOS وiOS وAndroid مع نسخة Windows لدعم eval / new Function ونصوص blob: / data:.
-• التبديل الفوري للمعاينة المباشرة إلى وضع HTML فور حفظ المستند بامتداد .html."""
+AR_WHATS_NEW = store_notes("ar")
 
 HE_DESC = """miu הוא עורך טקסט וקוד פשוט וקליל, שנועד להפוך כל משימה – מרישום הערות יומיות מהירות ועד כתיבת מסמכי Markdown ותכנות – לנוחה ונעימה.
 
@@ -100,10 +98,7 @@ HE_DESC = """miu הוא עורך טקסט וקוד פשוט וקליל, שנוע
 • פרטיות מלאה
 ללא פרסומות, ללא מעקב וללא איסוף נתונים. הכל פועל 100% אופליין במכשיר שלכם."""
 
-HE_WHATS_NEW = """מה חדש ב-miu v1.0.56
-• הופעלה הרצת <script> בקטעי HTML שלא נשמרו (<canvas>, <div>, <script>, <style> ועוד) בכל הפלטפורמות.
-• אוחדה מדיניות ה-CSP של תצוגת HTML ב-macOS, ב-iOS וב-Android עם Windows לתמיכה ב-eval / new Function ובסקריפטים מסוג blob: / data:.
-• מעבר מיידי של התצוגה המקדימה למצב HTML מיד עם שמירת המסמך כקובץ .html."""
+HE_WHATS_NEW = store_notes("he")
 
 SK_DESC = """miu je jednoduchý a ľahký textový a kódový editor, s ktorým je písanie každodenných poznámok, textov v Markdowne aj programovanie pohodlné a príjemné.
 
@@ -129,10 +124,7 @@ Hľadanie a nahrádzanie (s regulárnymi výrazmi), viac kurzorov, čísla riadk
 • Súkromie na prvom mieste
 Žiadne reklamy, žiadne sledovanie a žiadny zber dát. Všetko funguje 100 % offline priamo vo vašom zariadení."""
 
-SK_WHATS_NEW = """Novinky v miu v1.0.56
-• Povolené spúšťanie <script> v neuložených úryvkoch HTML (<canvas>, <div>, <script>, <style> a pod.) na všetkých platformách.
-• Zjednotená CSP živého náhľadu HTML na macOS, iOS a Androide s verziou pre Windows (podpora eval / new Function a skriptov blob: / data:).
-• Okamžité prepnutie živého náhľadu do režimu HTML ihneď po uložení dokumentu ako .html."""
+SK_WHATS_NEW = store_notes("sk")
 
 # ============================================================================
 # Short Descriptions (Strictly <= 80 characters for Google Play)
@@ -226,152 +218,7 @@ def adapt_desc_for_android(text: str) -> str:
 
 
 # Localized Android Release Notes for v1.0.56 (versionCode 62), strictly <= 500 chars each
-ANDROID_RELEASE_NOTES = {
-    "ja-JP": """miu v1.0.56 アップデート内容
-・未保存の新規バッファでも <canvas> や <div> 等から始まる HTML スニペットの <script> 実行に対応
-・macOS / iOS / Android の HTML プレビュー CSP を Windows 版と統一し、eval / new Function や blob: / data: スクリプトに対応
-・未保存テキストを .html として保存した直後にプレビューが即時 HTML モードへ切り替わるよう改善""",
-
-    "en-US": """What's New in miu v1.0.56
-• Enabled <script> execution for unsaved HTML snippets (starting with <canvas>, <div>, <script>, <style>, etc.) across all platforms.
-• Unified HTML Live Preview CSP on macOS, iOS, and Android with Windows to support eval / new Function and blob: / data: scripts.
-• Fixed Live Preview to immediately switch to HTML mode as soon as an untitled buffer is saved as .html.""",
-
-    "zh-CN": """miu v1.0.56 更新内容
-・支持在未保存的新建缓冲区中直接运行以 <canvas>、<div>、<script> 等开头的 HTML 片段脚本
-・统一 macOS / iOS / Android 与 Windows 版的 HTML 预览 CSP，支持 eval / new Function 及 blob: / data: 脚本
-・改进保存流程，将未保存文档另存为 .html 后立即自动刷新为 HTML 实时预览""",
-
-    "zh-TW": """miu v1.0.56 更新內容
-・支援在未儲存的新建緩衝區中直接執行以 <canvas>、<div>、<script> 等開頭的 HTML 片段腳本
-・統一 macOS / iOS / Android 與 Windows 版的 HTML 預覽 CSP，支援 eval / new Function 及 blob: / data: 腳本
-・改進儲存流程，將未儲存文件另存為 .html 後立即自動重新整理為 HTML 即時預覽""",
-
-    "ko-KR": """miu v1.0.56 업데이트 안내
-・저장하지 않은 새 버퍼에서도 <canvas>, <div>, <script> 등으로 시작하는 HTML 스니펫의 <script> 실행 지원
-・macOS / iOS / Android의 HTML 미리보기 CSP를 Windows 버전과 통일하여 eval / new Function 및 blob: / data: 스크립트 지원
-・새 문서를 .html로 저장한 직후 실시간 미리보기가 즉시 HTML 모드로 전환되도록 개선""",
-
-    "de-DE": """Neuerungen in miu v1.0.56
-• <script>-Ausführung für ungespeicherte HTML-Snippets (beginnend mit <canvas>, <div>, <script>, <style> usw.) auf allen Plattformen aktiviert.
-• HTML-Vorschau-CSP unter macOS, iOS und Android an Windows angeglichen (Unterstützung für eval / new Function sowie blob:- / data:-Skripte).
-• Sofortige Aktualisierung der Live-Vorschau in den HTML-Modus direkt nach dem Speichern als .html.""",
-
-    "fr-FR": """Nouveautés de miu v1.0.56
-• Exécution des balises <script> dans les extraits HTML non enregistrés (<canvas>, <div>, <script>, <style>, etc.) sur toutes les plateformes.
-• Unification de la CSP d’aperçu HTML sur macOS, iOS et Android avec Windows (prise en charge de eval / new Function et des scripts blob: / data:).
-• Passage immédiat de l’aperçu en direct au mode HTML dès l’enregistrement d’un document sous .html.""",
-
-    "es-ES": """Novedades de miu v1.0.56
-• Ejecución de <script> habilitada en fragmentos HTML sin guardar (<canvas>, <div>, <script>, <style>, etc.) en todas las plataformas.
-• CSP de vista previa HTML unificada en macOS, iOS y Android con Windows para admitir eval / new Function y scripts blob: / data:.
-• Actualización inmediata de la vista previa al modo HTML al guardar un documento nuevo como .html.""",
-
-    "it-IT": """Novità di miu v1.0.56
-• Abilitata l’esecuzione di <script> nei frammenti HTML non salvati (<canvas>, <div>, <script>, <style>, ecc.) su tutte le piattaforme.
-• Unificata la CSP dell’anteprima HTML su macOS, iOS e Android con Windows per supportare eval / new Function e script blob: / data:.
-• Passaggio immediato dell’anteprima dal vivo alla modalità HTML subito dopo il salvataggio come .html.""",
-
-    "pt-BR": """Novidades do miu v1.0.56
-• Execução de <script> ativada para trechos HTML não salvos (<canvas>, <div>, <script>, <style>, etc.) em todas as plataformas.
-• CSP de pré-visualização HTML unificada no macOS, iOS e Android com o Windows (suporte a eval / new Function e scripts blob: / data:).
-• Atualização imediata da pré-visualização para o modo HTML ao salvar um novo documento como .html.""",
-
-    "ru-RU": """Что нового в miu v1.0.56
-• Включено выполнение <script> в несохранённых HTML-фрагментах (<canvas>, <div>, <script>, <style> и др.) на всех платформах.
-• Политика CSP предпросмотра HTML на macOS, iOS и Android приведена в соответствие с Windows (поддержка eval / new Function и скриптов blob: / data:).
-• Мгновенное переключение предпросмотра в режим HTML сразу после сохранения документа как .html.""",
-
-    "nl-NL": """Nieuw in miu v1.0.56
-• <script>-uitvoering ingeschakeld voor niet-opgeslagen HTML-fragmenten (<canvas>, <div>, <script>, <style>, enz.) op alle platforms.
-• HTML-voorbeeld-CSP op macOS, iOS en Android gelijkgesteld met Windows voor ondersteuning van eval / new Function en blob:- / data:-scripts.
-• Live voorbeeld schakelt nu direct na opslaan als .html over naar de HTML-modus.""",
-
-    "sv-SE": """Nyheter i miu v1.0.56
-• Aktiverat <script>-körning för osparade HTML-kodsnuttar (<canvas>, <div>, <script>, <style> m.fl.) på alla plattformar.
-• Förenhetligat CSP för HTML-förhandsgranskning på macOS, iOS och Android med Windows (stöd för eval / new Function samt blob:- / data:-skript).
-• Direkt växling till HTML-läge i förhandsgranskningen när ett nytt dokument sparas som .html.""",
-
-    "da-DK": """Nyheder i miu v1.0.56
-• Aktiveret <script>-afvikling i ikke-gemte HTML-udsnit (<canvas>, <div>, <script>, <style> m.fl.) på alle platforme.
-• Ensrettet HTML-forhåndsvisningens CSP på macOS, iOS og Android med Windows (understøttelse af eval / new Function og blob:- / data:-scripts).
-• Øjeblikkeligt skift til HTML-tilstand i live-forhåndsvisning straks efter gem som .html.""",
-
-    "no-NO": """Nyheter i miu v1.0.56
-• Aktivert <script>-kjøring i ulagrede HTML-snutter (<canvas>, <div>, <script>, <style> osv.) på alle plattformer.
-• Samordnet CSP for HTML-forhåndsvisning på macOS, iOS og Android med Windows (støtte for eval / new Function og blob:- / data:-skript).
-• Umiddelbar oppdatering til HTML-modus i forhåndsvisningen når et nytt dokument lagres som .html.""",
-
-    "fi-FI": """Uutta versiossa miu v1.0.56
-• Otettu käyttöön <script>-suoritus tallentamattomille HTML-katkelmille (<canvas>, <div>, <script>, <style> jne.) kaikilla alustoilla.
-• Yhtenäistetty HTML-esikatselun CSP macOS:ssä, iOS:ssä ja Androidissa Windowsin kanssa (eval / new Function sekä blob:- / data:-skriptit).
-• Esikatselu vaihtuu nyt välittömästi HTML-tilaan tallennettaessa tiedosto .html-muodossa.""",
-
-    "pl-PL": """Nowości w miu v1.0.56
-• Włączono wykonywanie <script> w niezapisanych fragmentach HTML (<canvas>, <div>, <script>, <style> itp.) na wszystkich platformach.
-• Ujednolicono politykę CSP podglądu HTML na macOS, iOS i Androidzie z wersją Windows (obsługa eval / new Function oraz skryptów blob: / data:).
-• Natychmiastowe przełączanie podglądu na żywo w tryb HTML po zapisaniu dokumentu jako .html.""",
-
-    "cs-CZ": """Novinky v miu v1.0.56
-• Povoleno spouštění <script> v neuložených úryvcích HTML (<canvas>, <div>, <script>, <style> aj.) na všech platformách.
-• Sjednocena CSP živého náhledu HTML na macOS, iOS a Androidu s verzí pro Windows (podpora eval / new Function a skriptů blob: / data:).
-• Okamžité přepnutí živého náhledu do režimu HTML ihned po uložení dokumentu jako .html.""",
-
-    "sk": SK_WHATS_NEW,
-
-    "hu-HU": """A miu v1.0.56 újdonságai
-• Engedélyezve a <script> futtatása mentetlen HTML-részletekben (<canvas>, <div>, <script>, <style> stb.) minden platformon.
-• Egységesített HTML-előnézeti CSP macOS, iOS és Android rendszeren a Windows-verzióval (eval / new Function és blob: / data: szkriptek támogatása).
-• Az élő előnézet .html mentés után azonnal HTML-módra vált.""",
-
-    "ro": """Noutăți în miu v1.0.56
-• Activată execuția <script> în fragmentele HTML nesalvate (<canvas>, <div>, <script>, <style> etc.) pe toate platformele.
-• Unificată politica CSP de previzualizare HTML pe macOS, iOS și Android cu Windows (suport pentru eval / new Function și scripturi blob: / data:).
-• Comutare imediată a previzualizării live în modul HTML imediat după salvarea ca .html.""",
-
-    "el-GR": """Τι νέο υπάρχει στο miu v1.0.56
-• Ενεργοποιήθηκε η εκτέλεση <script> σε μη αποθηκευμένα αποσπάσματα HTML (<canvas>, <div>, <script>, <style> κ.ά.) σε όλες τις πλατφόρμες.
-• Ενοποιήθηκε η πολιτική CSP προεπισκόπησης HTML σε macOS, iOS και Android με τα Windows (υποστήριξη eval / new Function και blob: / data:).
-• Άμεση εναλλαγή της προεπισκόπησης σε λειτουργία HTML μόλις ένα έγγραφο αποθηκευτεί ως .html.""",
-
-    "tr-TR": """miu v1.0.56 Yenilikleri
-• Kaydedilmemiş HTML parçalarında (<canvas>, <div>, <script>, <style> vb.) <script> çalıştırma desteği tüm platformlarda etkinleştirildi.
-• macOS, iOS ve Android HTML önizleme CSP politikası Windows ile eşitlenerek eval / new Function ve blob: / data: betikleri desteklendi.
-• Yeni bir belge .html olarak kaydedildiği anda canlı önizlemenin anında HTML moduna geçmesi sağlandı.""",
-
-    "uk": """Що нового в miu v1.0.56
-• Увімкнено виконання <script> у незбережених HTML-фрагментах (<canvas>, <div>, <script>, <style> тощо) на всіх платформах.
-• Уніфіковано CSP попереднього перегляду HTML на macOS, iOS та Android із Windows (підтримка eval / new Function і скриптів blob: / data:).
-• Миттєве перемикання живого перегляду в режим HTML одразу після збереження файлу як .html.""",
-
-    "vi": """Có gì mới trong miu v1.0.56
-• Hỗ trợ chạy <script> trực tiếp trong các đoạn HTML chưa lưu (<canvas>, <div>, <script>, <style>, v.v.) trên mọi nền tảng.
-• Đồng nhất CSP xem trước HTML trên macOS, iOS và Android với bản Windows, hỗ trợ eval / new Function cùng script blob: / data:.
-• Tự động chuyển xem trước trực tiếp sang chế độ HTML ngay sau khi lưu tệp dưới dạng .html.""",
-
-    "th": """มีอะไรใหม่ใน miu v1.0.56
-• รองรับการรัน <script> สำหรับโค้ด HTML ที่ยังไม่บันทึก (เช่น ขึ้นต้นด้วย <canvas>, <div>, <script>, <style>) บนทุกแพลตฟอร์ม
-• ปรับ CSP ของพรีวิว HTML บน macOS, iOS และ Android ให้ตรงกับ Windows รองรับ eval / new Function และสคริปต์ blob: / data:
-• อัปเดตพรีวิวสดเป็นโหมด HTML ทันทีเมื่อบันทึกเอกสารใหม่เป็นไฟล์ .html""",
-
-    "id": """Yang Baru di miu v1.0.56
-• Mendukung eksekusi <script> pada cuplikan HTML yang belum disimpan (<canvas>, <div>, <script>, <style>, dll.) di semua platform.
-• Menyeragamkan CSP pratinjau HTML di macOS, iOS, dan Android dengan Windows untuk mendukung eval / new Function serta skrip blob: / data:.
-• Pratinjau langsung kini langsung beralih ke mode HTML segera setelah dokumen disimpan sebagai .html.""",
-
-    "ms": """Baharu dalam miu v1.0.56
-• Menyokong pelaksanaan <script> dalam keratan HTML belum disimpan (<canvas>, <div>, <script>, <style>, dll.) pada semua platform.
-• Menyelaraskan CSP pratonton HTML pada macOS, iOS dan Android dengan Windows untuk menyokong eval / new Function serta skrip blob: / data:.
-• Pratonton langsung kini bertukar serta-merta ke mod HTML sebaik sahaja dokumen disimpan sebagai .html.""",
-
-    "hi-IN": """miu v1.0.56 में नया क्या है
-• सभी प्लेटफ़ॉर्म पर बिना सहेजे गए HTML स्निपेट (<canvas>, <div>, <script>, <style> आदि) में <script> निष्पादन समर्थित।
-• macOS, iOS और Android के HTML प्रीव्यू CSP को Windows के समान बनाया गया (eval / new Function और blob: / data: स्क्रिप्ट समर्थित)।
-• नए दस्तावेज़ को .html के रूप में सहेजते ही लाइव प्रीव्यू तुरंत HTML मोड में अपडेट होता है।""",
-
-    "ar": AR_WHATS_NEW,
-    "iw-IL": HE_WHATS_NEW,
-}
+ANDROID_RELEASE_NOTES = {locale: store_notes(locale) for locale in ['ja-JP', 'en-US', 'zh-CN', 'zh-TW', 'ko-KR', 'de-DE', 'fr-FR', 'es-ES', 'it-IT', 'pt-BR', 'ru-RU', 'nl-NL', 'sv-SE', 'da-DK', 'no-NO', 'fi-FI', 'pl-PL', 'cs-CZ', 'sk', 'hu-HU', 'ro', 'el-GR', 'tr-TR', 'uk', 'vi', 'th', 'id', 'ms', 'hi-IN', 'ar', 'iw-IL']}
 
 # Map regional variants
 for _loc, _base in [

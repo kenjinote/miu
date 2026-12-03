@@ -22,7 +22,7 @@ permissions:
 jobs:
   macos-xcodebuild:
     name: Build miu_macOS & miu_iOS + TestFlight Upload
-    runs-on: xcode-27
+    runs-on: macos-26
     env:
       HAS_ASC_SECRETS: ${{ secrets.APPSTORE_ISSUER_ID != '' && secrets.APPSTORE_KEY_ID != '' && secrets.APPSTORE_PRIVATE_KEY != '' }}
       SUBMIT_FOR_REVIEW: ${{ github.event.inputs.submit_for_review || 'false' }}
@@ -184,22 +184,6 @@ jobs:
               headers={"kid": key_id, "typ": "JWT"},
           )
           headers = {"Authorization": f"Bearer {token}"}
-          r = requests.get("https://api.appstoreconnect.apple.com/v1/certificates?limit=200", headers=headers, timeout=30)
-          if r.status_code == 200:
-              certs = r.json().get("data", [])
-              dev_types = {"DEVELOPMENT", "IOS_DEVELOPMENT", "MAC_APP_DEVELOPMENT"}
-              dev_certs = [c for c in certs if c.get("attributes", {}).get("certificateType") in dev_types]
-              print(f"Found {len(dev_certs)} development certificate(s) on App Store Connect.")
-              api_dev_certs = [c for c in dev_certs if "API" in (c.get("attributes", {}).get("name", "") + c.get("attributes", {}).get("displayName", ""))]
-              for c in api_dev_certs:
-                  cid = c["id"]
-                  cname = c.get("attributes", {}).get("name", cid)
-                  ctype = c.get("attributes", {}).get("certificateType", "")
-                  del_r = requests.delete(f"https://api.appstoreconnect.apple.com/v1/certificates/{cid}", headers=headers, timeout=30)
-                  print(f"Revoked API dev certificate {cid} ({ctype} - {cname}): HTTP {del_r.status_code}")
-          else:
-              print(f"Failed to list certificates: HTTP {r.status_code}")
-
           # Resolve safe MARKETING_VERSION and CURRENT_PROJECT_VERSION for macOS upload
           pbx_text = open("macOS/miu.xcodeproj/project.pbxproj", "r", encoding="utf-8", errors="replace").read()
           mv_matches = re.findall(r"MARKETING_VERSION\s*=\s*([0-9]+\.[0-9]+\.[0-9]+)\s*;", pbx_text)
@@ -380,8 +364,8 @@ jobs:
               r_enc = requests.patch(f"{ams.BASE_URL}/builds/{chosen_build_id}", headers=headers, json=enc_payload, timeout=60)
               print(f"[MAC_OS TestFlight] Set usesNonExemptEncryption=False on build {target_build} ({chosen_build_id}): HTTP {r_enc.status_code}")
 
-              ja_note = "v1.0.56 HTMLライブプレビュー改善（未保存HTMLスニペットの<script>対応、eval/blob:等のCSP統一、.html保存時の即時反映）"
-              en_note = "v1.0.56 HTML Live Preview update (unsaved HTML snippet <script> support, cross-platform CSP parity for eval/blob:/data:, and immediate refresh on .html save)."
+              ja_note = ams.ASC_LOCALIZATIONS["ja"][1]
+              en_note = ams.ASC_LOCALIZATIONS["en-US"][1]
               r_bbloc = requests.get(f"{ams.BASE_URL}/builds/{chosen_build_id}/betaBuildLocalizations?limit=200", headers=headers, timeout=60)
               existing = {}
               if r_bbloc.status_code == 200:
