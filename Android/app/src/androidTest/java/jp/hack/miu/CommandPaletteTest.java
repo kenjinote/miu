@@ -87,7 +87,7 @@ public class CommandPaletteTest {
                 open(a);
                 // Reproduce the delayed startup/native keyboard callback.
                 a.showSoftwareKeyboard();
-                assertTrue(query(a).hasFocus());
+                assertTrue("Query owns focus after opening",query(a).hasFocus());
             });
             screenshot("palette-empty-query");
             scenario.onActivity(a -> {
@@ -95,7 +95,7 @@ public class CommandPaletteTest {
                 assertTrue(overlay.getWidth()>0 && overlay.getHeight()>0);
                 assertTrue(query(a).isShown());
                 assertTrue(query(a).hasWindowFocus());
-                assertTrue(query(a).hasFocus());
+                assertTrue("Query retains focus after layout; actual="+overlay.getRootView().findFocus(),query(a).hasFocus());
                 query(a).setText("ttw");
             });
             screenshot("palette-trim-match");

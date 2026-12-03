@@ -49,18 +49,23 @@ final class CommandPaletteOverlay extends FrameLayout {
             labels[i]=resource==0 ? catalog[i*3+(japanese?2:1)] : getResources().getString(resource);
         }
         setClickable(true);
+        setFocusable(false);
+        setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         setOnClickListener(v -> owner.closeCommandPalette());
         panel=new LinearLayout(owner); panel.setOrientation(LinearLayout.VERTICAL); panel.setPadding(dp(12),dp(8),dp(12),dp(8));
         GradientDrawable background=new GradientDrawable(); background.setColor(bg); background.setCornerRadius(dp(10));
         background.setStroke(dp(1),accent); panel.setBackground(background); panel.setElevation(dp(8)); panel.setOnClickListener(v -> {});
+        panel.setFocusable(false);
         addView(panel,new FrameLayout.LayoutParams(dp(560),ViewGroup.LayoutParams.WRAP_CONTENT,Gravity.TOP|Gravity.CENTER_HORIZONTAL));
         query=new EditText(owner); query.setSingleLine(true); query.setTextColor(fg); query.setHintTextColor((fg&0xffffff)|0x99000000);
+        query.setPadding(dp(4),query.getPaddingTop(),dp(4),query.getPaddingBottom());
         query.setHint(R.string.palette_search); query.setContentDescription(owner.getString(R.string.palette_title));
         query.setTextSize(16); query.setFilters(new InputFilter[]{new InputFilter.LengthFilter(128)});
         query.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         query.setImeOptions(EditorInfo.IME_ACTION_GO|EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         panel.addView(query,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(48)));
         scroll=new ScrollView(owner); rows=new LinearLayout(owner); rows.setOrientation(LinearLayout.VERTICAL);
+        scroll.setFocusable(false);
         scroll.addView(rows); panel.addView(scroll,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(8*40)));
         query.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
@@ -85,17 +90,26 @@ final class CommandPaletteOverlay extends FrameLayout {
             resizePanel(); return insets;
         });
         refresh();
-        post(() -> {
-            if (!isAttachedToWindow() || owner.isFinishing() || owner.isDestroyed()) return;
-            query.requestFocus(); requestApplyInsets();
-            ((InputMethodManager)owner.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)).showSoftInput(query,InputMethodManager.SHOW_IMPLICIT);
-        });
+        post(this::focusQuery);
+    }
+    private void focusQuery() {
+        // A PopupWindow's first attachment precedes layout and window focus.
+        // Requesting input then targets a zero-width/unserved EditText and the
+        // subsequent focus traversal can move focus to the scroll container.
+        if(!isAttachedToWindow() || !hasWindowFocus() || query.getWidth()<=0 || owner.isFinishing() || owner.isDestroyed()) return;
+        query.requestFocus(); requestApplyInsets();
+        if(query.length()==0) query.scrollTo(0,0);
+        ((InputMethodManager)owner.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)).showSoftInput(query,InputMethodManager.SHOW_IMPLICIT);
+    }
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if(focused) post(this::focusQuery);
     }
     private int dp(int n) { return Math.round(n*getResources().getDisplayMetrics().density); }
     private boolean composing() { return BaseInputConnection.getComposingSpanStart(query.getText())>=0; }
-    @Override protected void onSizeChanged(int w,int h,int oldw,int oldh) { super.onSizeChanged(w,h,oldw,oldh); resizePanel(); }
+    @Override protected void onSizeChanged(int w,int h,int oldw,int oldh) { super.onSizeChanged(w,h,oldw,oldh); resizePanel(); post(this::focusQuery); }
     private void resizePanel() {
-        if(panel==null || scroll==null) return;
+        if(panel==null || scroll==null || getWidth()<=0 || getHeight()<=0) return;
         FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)panel.getLayoutParams();
         p.width=Math.max(1,Math.min(dp(560),getWidth()-dp(32))); p.topMargin=topInset+dp(8); panel.setLayoutParams(p);
         LinearLayout.LayoutParams list=(LinearLayout.LayoutParams)scroll.getLayoutParams();
@@ -124,6 +138,7 @@ final class CommandPaletteOverlay extends FrameLayout {
             }
             name.setText(text); badge.setText(shortcut); row.setContentDescription(label+" "+shortcut);
             row.setOnClickListener(v -> { if(!composing()) { selected=index; execute(); } });
+            row.setFocusable(false);
             rows.addView(row,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(40)));
         }
         paintSelection();
