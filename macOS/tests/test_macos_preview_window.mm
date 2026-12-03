@@ -430,7 +430,14 @@ int main(int argc, const char * argv[]) {
         //    (b) Navigation policy must allow both about:blank and macOS 13/14 WebKit applewebdata:// loads on main frame,
         //        while strictly cancelling external, file, javascript, iframe, and link navigations
         auto checkNavPolicy = [](NSString *urlStr, BOOL mainFrame, WKNavigationType navType) -> BOOL {
-            return MiuShouldAllowPreviewNavigation([NSURL URLWithString:urlStr], mainFrame, navType);
+            NSURL *url = [NSURL URLWithString:urlStr];
+            BOOL allowed = MiuShouldAllowPreviewNavigation(url, mainFrame, navType);
+            std::cout << "[NAV_POLICY] input=" << [urlStr UTF8String]
+                      << " resolved=" << (url ? [url.absoluteString UTF8String] : "nil")
+                      << " scheme=" << (url.scheme ? [url.scheme UTF8String] : "nil")
+                      << " mainFrame=" << mainFrame << " type=" << navType
+                      << " allowed=" << allowed << std::endl;
+            return allowed;
         };
         if (!checkNavPolicy(@"about:blank", YES, WKNavigationTypeOther) ||
             !checkNavPolicy(@"about:blank#heading", YES, WKNavigationTypeOther) ||
