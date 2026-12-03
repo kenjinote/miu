@@ -78,6 +78,10 @@ public class MainActivity extends NativeActivity {
     private void showCommandPalette() {
         if(commandPaletteOverlay!=null) { closeCommandPalette(); return; }
         closeHelpUI(); dismissCategoryPopup();
+        if(searchToolbar!=null && searchToolbar.getVisibility()==View.VISIBLE) resetToolbarToMainInternal();
+        mainHandler.removeCallbacks(hideToolbarRunnable);
+        isToolbarRequestedByTap=false;
+        isKeyboardOpen=false;
         if(toolbarPopup!=null) toolbarPopup.dismiss();
         finishComposingTextNative();
         commandPaletteOverlay=new CommandPaletteOverlay(this,sysGutterBgColor,sysTextColor,sysAccentColor,paletteRecent);
@@ -2321,6 +2325,7 @@ public class MainActivity extends NativeActivity {
         Runnable requestFocusTask = new Runnable() {
             int retry = 5;
             @Override public void run() {
+                if(commandPaletteOverlay!=null) return;
                 AppCompatEditText targetField = (wasAlreadyOpen && withReplace) ? replaceField : searchField;
                 targetField.requestFocus();
                 InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
@@ -2353,6 +2358,7 @@ public class MainActivity extends NativeActivity {
         Runnable requestFocusTask = new Runnable() {
             int retry = 5;
             @Override public void run() {
+                if(commandPaletteOverlay!=null) { isSwitchingUI=false; return; }
                 imeView.requestFocus();
                 if (!isHardwareKeyboardConnected()) {
                     InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
@@ -3391,6 +3397,8 @@ public class MainActivity extends NativeActivity {
     }
     public void showSoftwareKeyboard() {
         runOnUiThread(() -> {
+            // Startup/native callbacks may arrive after the query field took focus.
+            if(commandPaletteOverlay!=null) return;
             if (helpPopup != null && helpPopup.isShowing()) {
                 closeHelpUI();
             }
@@ -3411,6 +3419,7 @@ public class MainActivity extends NativeActivity {
             }
             mainHandler.removeCallbacks(hideToolbarRunnable);
             Runnable ensureToolbarShown = () -> {
+                if(commandPaletteOverlay!=null) return;
                 if (!isKeyboardOpen && isToolbarRequestedByTap && (helpPopup == null || !helpPopup.isShowing()) && !isFinishing() && !isDestroyed()) {
                     int fallbackBottom = lastImeInsetVisible ? lastKeyboardHeight : lastSystemBarsBottomInset;
                     lastKeyboardHeight = fallbackBottom;
@@ -3433,6 +3442,7 @@ public class MainActivity extends NativeActivity {
     }
     public void hideSoftwareKeyboard() {
         runOnUiThread(() -> {
+            if(commandPaletteOverlay!=null) return;
             isToolbarRequestedByTap = false;
             dismissCategoryPopup();
             InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);

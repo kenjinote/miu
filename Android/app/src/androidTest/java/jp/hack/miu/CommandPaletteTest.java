@@ -72,7 +72,8 @@ public class CommandPaletteTest {
         SystemClock.sleep(500); // Allow the system keyboard/inset animation to settle.
         Bitmap bitmap=instrumentation.getUiAutomation().takeScreenshot();
         assertNotNull("Device screenshot",bitmap);
-        File dir=new File(instrumentation.getTargetContext().getExternalFilesDir(null),"palette-tests");
+        String output=InstrumentationRegistry.getArguments().getString("additionalTestOutputDir");
+        File dir=output==null ? new File(instrumentation.getTargetContext().getExternalFilesDir(null),"palette-tests") : new File(output);
         assertTrue(dir.isDirectory() || dir.mkdirs());
         try(FileOutputStream file=new FileOutputStream(new File(dir,name+".png"))) {
             assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG,100,file));
@@ -82,7 +83,12 @@ public class CommandPaletteTest {
     @Test public void paletteLayoutAndQueryScreenshots() throws Exception {
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
             seed(scenario);
-            scenario.onActivity(CommandPaletteTest::open);
+            scenario.onActivity(a -> {
+                open(a);
+                // Reproduce the delayed startup/native keyboard callback.
+                a.showSoftwareKeyboard();
+                assertTrue(query(a).hasFocus());
+            });
             screenshot("palette-empty-query");
             scenario.onActivity(a -> {
                 CommandPaletteOverlay overlay=palette(a);
@@ -145,13 +151,19 @@ public class CommandPaletteTest {
                 assertNotNull(palette(a));
                 a.onKeyShortcut(KeyEvent.KEYCODE_A,new KeyEvent(0,0,KeyEvent.ACTION_DOWN,
                         KeyEvent.KEYCODE_A,0,KeyEvent.META_CTRL_ON));
-                assertEquals("",a.cmdGetSelectedText());
+                assertNull(a.cmdGetSelectedText()); // JNI returns null when there is no selection.
                 key(field,KeyEvent.KEYCODE_ESCAPE);
                 assertNull(palette(a));
                 assertEquals(ORIGINAL,a.cmdGetTextContent());
             });
             InstrumentationRegistry.getInstrumentation().waitForIdleSync();
-            scenario.onActivity(a -> assertNotNull(a.getCurrentFocus()));
+            scenario.onActivity(a -> {
+                assertNotNull(a.getCurrentFocus());
+                InputConnection input=a.getCurrentFocus().onCreateInputConnection(new EditorInfo());
+                assertNotNull(input);
+                input.commitText("!",1);
+                assertEquals(ORIGINAL+"!",a.cmdGetTextContent());
+            });
         }
     }
 
