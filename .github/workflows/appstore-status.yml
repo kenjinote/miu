@@ -37,6 +37,7 @@ jobs:
               r.raise_for_status()
               result[kind] = r.json()
           result['targetLocalizations'] = {}
+          result['targetBuilds'] = {}
           for version in result['appStoreVersions']['data']:
               a = version['attributes']
               if a['versionString'] != TARGET_VERSION:
@@ -45,6 +46,12 @@ jobs:
               r.raise_for_status()
               notes = {x['attributes']['locale']: x['attributes'].get('whatsNew') for x in r.json()['data']}
               result['targetLocalizations'][a['platform']] = notes
+              r = requests.get(BASE_URL+f"/appStoreVersions/{version['id']}/build", headers=headers, timeout=60)
+              if r.status_code == 404:
+                  result['targetBuilds'][a['platform']] = None
+              else:
+                  r.raise_for_status()
+                  result['targetBuilds'][a['platform']] = r.json().get('data')
               matched = sum(notes.get(locale) == value[1] for locale, value in ASC_LOCALIZATIONS.items())
               print(a['platform'], TARGET_VERSION, 'matching release notes:', matched, '/', len(ASC_LOCALIZATIONS))
           with open('appstore-status.json', 'w') as f:
