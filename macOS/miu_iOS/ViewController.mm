@@ -5315,13 +5315,6 @@ static NSString *s_iosClipboardSnapshot = nil;
         [btn setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
         return btn;
     };
-    auto createSpacer = ^UIView*() {
-        UIView *v = [[UIView alloc] init];
-        v.backgroundColor = [UIColor clearColor];
-        [v setContentHuggingPriority:50 forAxis:UILayoutConstraintAxisHorizontal];
-        [v setContentCompressionResistancePriority:50 forAxis:UILayoutConstraintAxisHorizontal];
-        return v;
-    };
     self.searchField = createField(NSLocalizedString(@"Search...", nil));
     [self.searchField addTarget:self action:@selector(searchTextChanged:) forControlEvents:UIControlEventEditingChanged];
     UIStackView *searchBtnsStack = [[UIStackView alloc] initWithArrangedSubviews:@[
@@ -5337,7 +5330,6 @@ static NSString *s_iosClipboardSnapshot = nil;
     self.replaceField = createField(NSLocalizedString(@"Replace...", nil));
     self.replaceField.returnKeyType = UIReturnKeyDone;
     UIStackView *replaceBtnsStack = [[UIStackView alloc] initWithArrangedSubviews:@[
-        createSpacer(),
         createBtn(NSLocalizedString(@"Replace", nil), @selector(doReplace)),
         createBtn(NSLocalizedString(@"All", nil), @selector(doReplaceAll))
     ]];
@@ -5354,8 +5346,7 @@ static NSString *s_iosClipboardSnapshot = nil;
     UIStackView *optionRow = [[UIStackView alloc] initWithArrangedSubviews:@[
         self.matchCaseBtn,
         self.wholeWordBtn,
-        self.regexBtn,
-        createSpacer()
+        self.regexBtn
     ]];
     optionRow.axis = UILayoutConstraintAxisHorizontal;
     optionRow.spacing = 6;

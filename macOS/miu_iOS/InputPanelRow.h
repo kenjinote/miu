@@ -5,6 +5,7 @@
 @interface MiuInputPanelRow : UIStackView
 @property(nonatomic) CGFloat minimumInputWidth;
 @property(nonatomic, strong) UIView *actionView;
+@property(nonatomic, strong) NSLayoutConstraint *inputWidthConstraint;
 - (instancetype)initWithInput:(UIView *)input actions:(UIView *)actions;
 @end
 
@@ -16,6 +17,7 @@
         self.alignment = UIStackViewAlignmentFill;
         self.minimumInputWidth = 160;
         self.actionView = actions;
+        self.inputWidthConstraint = [input.widthAnchor constraintEqualToAnchor:self.widthAnchor];
         [input setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
         [input setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
         [actions setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
@@ -28,7 +30,12 @@
     if (self.bounds.size.width > 0) {
         UILayoutConstraintAxis axis = self.bounds.size.width >= self.minimumInputWidth + self.spacing + actionWidth
             ? UILayoutConstraintAxisHorizontal : UILayoutConstraintAxisVertical;
-        if (self.axis != axis) self.axis = axis;
+        if (self.axis != axis) {
+            self.inputWidthConstraint.active = NO;
+            self.axis = axis;
+            self.alignment = axis == UILayoutConstraintAxisVertical ? UIStackViewAlignmentTrailing : UIStackViewAlignmentFill;
+            self.inputWidthConstraint.active = axis == UILayoutConstraintAxisVertical;
+        }
     }
     [super layoutSubviews];
 }
