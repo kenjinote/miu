@@ -33,11 +33,17 @@ jobs:
           xcodebuild -project macOS/miu.xcodeproj -scheme miu_iOS -configuration Debug \
             -destination "platform=iOS Simulator,id=$DEVICE" -resultBundlePath layout-results.xcresult \
             CODE_SIGNING_ALLOWED=NO test | tee layout-tests.log
+          xcodebuild -project macOS/miu.xcodeproj -scheme miu_iOS -configuration Debug \
+            -destination "platform=iOS Simulator,id=$DEVICE" -resultBundlePath layout-ja-results.xcresult \
+            -testLanguage ja -testRegion JP CODE_SIGNING_ALLOWED=NO test | tee layout-ja-tests.log
       - name: Export visual evidence
         if: always()
         run: |
           if [ -d layout-results.xcresult ]; then
             xcrun xcresulttool export attachments --path layout-results.xcresult --output-path screenshots
+          fi
+          if [ -d layout-ja-results.xcresult ]; then
+            xcrun xcresulttool export attachments --path layout-ja-results.xcresult --output-path screenshots-ja
           fi
       - uses: actions/upload-artifact@v4
         if: always()
@@ -47,3 +53,6 @@ jobs:
             layout-results.xcresult
             layout-tests.log
             screenshots
+            layout-ja-results.xcresult
+            layout-ja-tests.log
+            screenshots-ja

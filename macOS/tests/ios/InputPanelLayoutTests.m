@@ -24,6 +24,7 @@
     [self settle];
 }
 - (void)tearDown {
+    [self.window.windowScene requestGeometryUpdateWithPreferences:[[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:UIInterfaceOrientationMaskPortrait] errorHandler:nil];
     [self.window endEditing:YES];
     self.window.hidden = YES;
     self.window.rootViewController = nil;
@@ -125,6 +126,22 @@
         [self checkField:@"replaceField" container:@"searchContainer"];
         [self command:@"cmdGoToLine:"];
         [self checkField:@"goToLineField" container:@"goToLineContainer"];
+    }
+}
+- (void)testRotationKeepsInputsVisible {
+    [self command:@"cmdReplace:"];
+    for (NSNumber *mask in @[@(UIInterfaceOrientationMaskLandscapeRight), @(UIInterfaceOrientationMaskPortrait)]) {
+        UIInterfaceOrientationMask desired = mask.unsignedIntegerValue;
+        [self.controller setNeedsUpdateOfSupportedInterfaceOrientations];
+        [self.window.windowScene requestGeometryUpdateWithPreferences:[[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:desired]
+            errorHandler:^(NSError *error) { XCTFail(@"Rotation failed: %@", error); }];
+        NSDate *until = [NSDate dateWithTimeIntervalSinceNow:2];
+        while (until.timeIntervalSinceNow > 0) [self settle];
+        BOOL landscape = UIInterfaceOrientationIsLandscape(self.window.windowScene.interfaceOrientation);
+        XCTAssertEqual(landscape, desired == UIInterfaceOrientationMaskLandscapeRight);
+        [self checkField:@"searchField" container:@"searchContainer"];
+        [self checkField:@"replaceField" container:@"searchContainer"];
+        [self snapshot:landscape ? @"landscape-replace" : @"portrait-after-rotation"];
     }
 }
 @end
