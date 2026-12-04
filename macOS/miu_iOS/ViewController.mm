@@ -134,6 +134,8 @@ static void MiuIOSLoadOfflineContentRuleList(void (^completion)(WKContentRuleLis
         navigationAction.navigationType == WKNavigationTypeOther &&
         ([absStr isEqualToString:@"about:blank"] ||
          [absStr hasPrefix:@"about:blank#"] ||
+         // Newer NSURL parsers encode the fragment delimiter of opaque about: URLs.
+         [absStr hasPrefix:@"about:blank%23"] ||
          [scheme isEqualToString:@"applewebdata"])) {
         decisionHandler(WKNavigationActionPolicyAllow);
     } else {

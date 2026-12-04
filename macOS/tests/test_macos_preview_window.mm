@@ -441,11 +441,14 @@ int main(int argc, const char * argv[]) {
         };
         if (!checkNavPolicy(@"about:blank", YES, WKNavigationTypeOther) ||
             !checkNavPolicy(@"about:blank#heading", YES, WKNavigationTypeOther) ||
+            !checkNavPolicy(@"about:blank%23heading", YES, WKNavigationTypeOther) ||
             !checkNavPolicy(@"applewebdata://12345678-abcd-ef01-2345-6789abcdef01", YES, WKNavigationTypeOther)) {
             std::cerr << "[FAIL] MiuShouldAllowPreviewNavigation rejected legitimate about:blank or applewebdata:// HTML load" << std::endl;
             return 1;
         }
-        if (checkNavPolicy(@"https://example.com/", YES, WKNavigationTypeOther) ||
+        if (checkNavPolicy(@"about:blankevil", YES, WKNavigationTypeOther) ||
+            checkNavPolicy(@"about:blank%2523heading", YES, WKNavigationTypeOther) ||
+            checkNavPolicy(@"https://example.com/", YES, WKNavigationTypeOther) ||
             checkNavPolicy(@"http://127.0.0.1:8080/", YES, WKNavigationTypeOther) ||
             checkNavPolicy(@"file:///etc/passwd", YES, WKNavigationTypeOther) ||
             checkNavPolicy(@"javascript:alert(1)", YES, WKNavigationTypeOther) ||

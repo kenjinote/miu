@@ -43,6 +43,8 @@ static inline BOOL MiuShouldAllowPreviewNavigation(NSURL * _Nullable url, BOOL i
     NSString *absStr = url ? [[url absoluteString] lowercaseString] : @"";
     return ([absStr isEqualToString:@"about:blank"] ||
             [absStr hasPrefix:@"about:blank#"] ||
+            // Newer NSURL parsers encode the fragment delimiter of opaque about: URLs.
+            [absStr hasPrefix:@"about:blank%23"] ||
             [scheme isEqualToString:@"applewebdata"]);
 }
 
