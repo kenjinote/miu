@@ -1520,7 +1520,12 @@ def upload_and_update_submission(headers, product_id, submission_data, bundle_pa
     # Multi-language release notes for existing default languages
     notes_dict = release_notes
     if not notes_dict:
-        notes_dict = DEFAULT_RELEASE_NOTES.get(version)
+        try:
+            from .release_notes import VERSION, store_notes
+        except ImportError:
+            from release_notes import VERSION, store_notes
+        notes_dict = ({lang: store_notes(lang, include_windows=True) for lang in listings}
+                      if version == VERSION else DEFAULT_RELEASE_NOTES.get(version))
     if notes_dict:
         for lang, notes in notes_dict.items():
             if lang in listings and "baseListing" in listings[lang]:
