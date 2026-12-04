@@ -1,6 +1,11 @@
 name: App Store release status
 on:
   workflow_dispatch:
+    inputs:
+      withdraw_ios_version:
+        description: 'Explicitly withdraw this iOS version from review (empty = read only)'
+        required: false
+        default: ''
   push:
     branches: ['codex/release-*']
     paths: ['.github/workflows/appstore-status.yml']
@@ -21,13 +26,39 @@ jobs:
           APPSTORE_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
           APPSTORE_KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
           APPSTORE_PRIVATE_KEY: ${{ secrets.APPSTORE_PRIVATE_KEY }}
+          WITHDRAW_IOS_VERSION: ${{ inputs.withdraw_ios_version }}
         run: |
           python - <<'PY'
-          import sys, json, requests
+          import sys, json, requests, os, time
           sys.path.insert(0, 'scripts')
           from appstore_metadata_sync import get_headers, get_app_id, BASE_URL, TARGET_VERSION, ASC_LOCALIZATIONS
           headers = get_headers()
           app_id, name = get_app_id(headers)
+          withdraw = os.environ.get('WITHDRAW_IOS_VERSION', '')
+          if withdraw:
+              assert withdraw == TARGET_VERSION, 'Withdrawal must match the release notes version'
+              r = requests.get(BASE_URL+f'/apps/{app_id}/appStoreVersions?filter[platform]=IOS&limit=50', headers=headers, timeout=60)
+              r.raise_for_status()
+              version = next(v for v in r.json()['data'] if v['attributes']['versionString'] == withdraw)
+              state = version['attributes']['appStoreState']
+              print('iOS withdrawal preflight:', withdraw, state)
+              if state not in ('PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED', 'REJECTED', 'METADATA_REJECTED'):
+                  r = requests.get(BASE_URL+f'/apps/{app_id}/reviewSubmissions?filter[platform]=IOS&include=appStoreVersionForReview&limit=50', headers=headers, timeout=60)
+                  r.raise_for_status()
+                  matching = [s for s in r.json()['data'] if (s.get('relationships', {}).get('appStoreVersionForReview', {}).get('data') or {}).get('id') == version['id'] and s['attributes']['state'] in ('WAITING_FOR_REVIEW', 'IN_REVIEW')]
+                  assert len(matching) == 1, 'Expected exactly one matching active iOS review'
+                  sid = matching[0]['id']
+                  r = requests.patch(BASE_URL+f'/reviewSubmissions/{sid}', headers=headers, json={'data': {'type': 'reviewSubmissions', 'id': sid, 'attributes': {'canceled': True}}}, timeout=60)
+                  r.raise_for_status()
+                  for attempt in range(20):
+                      r = requests.get(BASE_URL+f"/appStoreVersions/{version['id']}", headers=headers, timeout=60)
+                      r.raise_for_status()
+                      state = r.json()['data']['attributes']['appStoreState']
+                      if state == 'DEVELOPER_REJECTED':
+                          break
+                      time.sleep(3)
+                  assert state == 'DEVELOPER_REJECTED', f'Withdrawal not yet confirmed: {state}'
+              print('iOS withdrawal confirmed:', withdraw, state)
           result = {'appId': app_id, 'name': name}
           for kind, query in [
               ('appStoreVersions', f'/apps/{app_id}/appStoreVersions?limit=200'),
