@@ -1,6 +1,12 @@
 name: iOS input panel layout regression
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: 'Simulator runner image'
+        type: choice
+        options: [macos-26, xcode-27]
+        default: macos-26
   push:
     branches: ['codex/ios-input-layout-*']
     paths: ['macOS/**', '.github/workflows/ios-layout-tests.yml']
@@ -8,7 +14,7 @@ permissions:
   contents: read
 jobs:
   layout:
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
