@@ -1,6 +1,11 @@
 @import XCTest;
 #import "../../miu_iOS/ViewController.h"
 
+@interface UIView (MiuLayoutTesting)
+- (void)showCommandPaletteAction:(id)sender;
+- (void)execute;
+@end
+
 @interface InputPanelLayoutTests : XCTestCase
 @property(nonatomic, strong) UIWindow *window;
 @property(nonatomic, strong) ViewController *controller;
@@ -44,11 +49,39 @@
     XCTAssertFalse(panel.hidden);
     CGRect rect = [field convertRect:field.bounds toView:self.controller.view];
     CGRect panelRect = [panel convertRect:panel.bounds toView:self.controller.view];
+    [self snapshot:[@"geometry-" stringByAppendingString:name]];
     XCTAssertGreaterThanOrEqual(rect.size.width, 120.0, @"%@ must remain usable: %@", name, NSStringFromCGRect(rect));
     XCTAssertGreaterThanOrEqual(rect.size.height, 32.0, @"%@ height: %@", name, NSStringFromCGRect(rect));
     XCTAssertTrue(CGRectContainsRect(CGRectInset(panelRect, -1, -1), rect), @"%@ outside panel: %@ / %@", name, NSStringFromCGRect(rect), NSStringFromCGRect(panelRect));
     XCTAssertTrue(CGRectContainsRect(CGRectInset(self.controller.view.bounds, -1, -1), panelRect), @"panel outside screen: %@", NSStringFromCGRect(panelRect));
     XCTAssertFalse(field.hasAmbiguousLayout, @"%@ has ambiguous layout", name);
+}
+- (UIView *)paletteIn:(UIView *)view {
+    if ([NSStringFromClass(view.class) isEqualToString:@"MiuCommandPaletteView"]) return view;
+    for (UIView *child in view.subviews) {
+        UIView *found = [self paletteIn:child];
+        if (found) return found;
+    }
+    return nil;
+}
+- (void)testCommandsFromPaletteTransferFocus {
+    for (NSString *query in @[@"find", @"replace", @"goto line"]) {
+        UIView *editor = [self.controller valueForKey:@"editorView"];
+        [editor showCommandPaletteAction:nil];
+        [self settle];
+        UIView *palette = [self paletteIn:self.controller.view];
+        XCTAssertNotNil(palette);
+        UITextField *queryField = [palette valueForKey:@"queryField"];
+        queryField.text = query;
+        [queryField sendActionsForControlEvents:UIControlEventEditingChanged];
+        [palette execute];
+        [self settle];
+        XCTAssertNil(palette.superview);
+        NSString *field = [query isEqualToString:@"goto line"] ? @"goToLineField" : @"searchField";
+        NSString *panel = [query isEqualToString:@"goto line"] ? @"goToLineContainer" : @"searchContainer";
+        [self checkField:field container:panel];
+        XCTAssertTrue([[self.controller valueForKey:field] isFirstResponder]);
+    }
 }
 - (void)snapshot:(NSString *)name {
     UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:self.controller.view.bounds.size];

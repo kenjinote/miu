@@ -1,4 +1,5 @@
 #import "ViewController.h"
+#import "InputPanelRow.h"
 #import "EditorCore.h"
 #import "../miu_macOS/CommandPaletteViews.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -2890,7 +2891,6 @@ static NSString *s_iosClipboardSnapshot = nil;
 @property (nonatomic, strong) UIButton *matchCaseBtn;
 @property (nonatomic, strong) UIButton *wholeWordBtn;
 @property (nonatomic, strong) UIButton *regexBtn;
-@property (nonatomic, strong) NSLayoutConstraint *buttonsWidthConstraint;
 @property (nonatomic, strong) UIView *goToLineContainer;
 @property (nonatomic, strong) UITextField *goToLineField;
 @property (nonatomic, strong) UIImageView *titleIconView;
@@ -3642,27 +3642,29 @@ static NSString *s_iosClipboardSnapshot = nil;
     [self.goToLineContainer addSubview:bottomLine];
     [self.footerStack addArrangedSubview:self.goToLineContainer];
     UIStackView *mainStack = [[UIStackView alloc] init];
-    mainStack.axis = UILayoutConstraintAxisHorizontal;
+    mainStack.axis = UILayoutConstraintAxisVertical;
     mainStack.spacing = 12;
-    mainStack.alignment = UIStackViewAlignmentCenter;
+    mainStack.alignment = UIStackViewAlignmentFill;
     mainStack.translatesAutoresizingMaskIntoConstraints = NO;
     mainStack.layoutMargins = UIEdgeInsetsMake(8, 12, 8, 12);
     mainStack.layoutMarginsRelativeArrangement = YES;
     [self.goToLineContainer addSubview:mainStack];
+    NSLayoutConstraint *contentBottom = [mainStack.bottomAnchor constraintEqualToAnchor:self.goToLineContainer.safeAreaLayoutGuide.bottomAnchor];
+    contentBottom.priority = UILayoutPriorityRequired - 1;
     [NSLayoutConstraint activateConstraints:@[
         [bottomLine.bottomAnchor constraintEqualToAnchor:self.goToLineContainer.bottomAnchor],
         [bottomLine.leadingAnchor constraintEqualToAnchor:self.goToLineContainer.leadingAnchor],
         [bottomLine.trailingAnchor constraintEqualToAnchor:self.goToLineContainer.trailingAnchor],
         [bottomLine.heightAnchor constraintEqualToConstant:0.5],
         [mainStack.topAnchor constraintEqualToAnchor:self.goToLineContainer.topAnchor],
-        [mainStack.bottomAnchor constraintEqualToAnchor:self.goToLineContainer.bottomAnchor],
-        [mainStack.leadingAnchor constraintEqualToAnchor:self.goToLineContainer.leadingAnchor],
-        [mainStack.trailingAnchor constraintEqualToAnchor:self.goToLineContainer.trailingAnchor]
+        contentBottom,
+        [mainStack.leadingAnchor constraintEqualToAnchor:self.goToLineContainer.safeAreaLayoutGuide.leadingAnchor],
+        [mainStack.trailingAnchor constraintEqualToAnchor:self.goToLineContainer.safeAreaLayoutGuide.trailingAnchor]
     ]];
     UILabel *label = [[UILabel alloc] init];
     label.text = NSLocalizedString(@"Line:", @"行番号ラベル");
     label.font = [UIFont systemFontOfSize:14];
-    [mainStack addArrangedSubview:label];
+    [label setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     self.goToLineField = [[UITextField alloc] init];
     self.goToLineField.placeholder = @"1...";
     self.goToLineField.borderStyle = UITextBorderStyleRoundedRect;
@@ -3671,15 +3673,31 @@ static NSString *s_iosClipboardSnapshot = nil;
     self.goToLineField.delegate = self;
     self.goToLineField.tag = 1001;
     [self.goToLineField setContentHuggingPriority:249 forAxis:UILayoutConstraintAxisHorizontal];
-    [mainStack addArrangedSubview:self.goToLineField];
+    self.goToLineField.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+    NSLayoutConstraint *fieldHeight = [self.goToLineField.heightAnchor constraintGreaterThanOrEqualToConstant:44];
+    fieldHeight.priority = UILayoutPriorityRequired - 1;
+    fieldHeight.active = YES;
     UIButton *goBtn = [UIButton buttonWithType:UIButtonTypeSystem];
     [goBtn setTitle:NSLocalizedString(@"Go", nil) forState:UIControlStateNormal];
     [goBtn addTarget:self action:@selector(performGoToLine) forControlEvents:UIControlEventTouchUpInside];
-    [mainStack addArrangedSubview:goBtn];
+
     UIButton *closeBtn = [UIButton buttonWithType:UIButtonTypeSystem];
     [closeBtn setTitle:NSLocalizedString(@"Cancel", nil) forState:UIControlStateNormal];
     [closeBtn addTarget:self action:@selector(closeGoToLine) forControlEvents:UIControlEventTouchUpInside];
-    [mainStack addArrangedSubview:closeBtn];
+    UIStackView *input = [[UIStackView alloc] initWithArrangedSubviews:@[label, self.goToLineField]];
+    input.spacing = 8;
+    input.alignment = UIStackViewAlignmentCenter;
+    UIStackView *actions = [[UIStackView alloc] initWithArrangedSubviews:@[goBtn, closeBtn]];
+    actions.spacing = 12;
+    for (UIButton *button in @[goBtn, closeBtn]) {
+        [button setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        NSLayoutConstraint *height = [button.heightAnchor constraintGreaterThanOrEqualToConstant:44];
+        height.priority = UILayoutPriorityRequired - 1;
+        height.active = YES;
+    }
+    MiuInputPanelRow *row = [[MiuInputPanelRow alloc] initWithInput:input actions:actions];
+    row.minimumInputWidth = 160 + label.intrinsicContentSize.width + input.spacing;
+    [mainStack addArrangedSubview:row];
 }
 - (void)viewDidLoad {
     [super viewDidLoad];
@@ -4169,22 +4187,19 @@ static NSString *s_iosClipboardSnapshot = nil;
     self.editorView.onGoToLineAction = ^{
         __strong typeof(self) strongSelf = weakSelf;
         if (!strongSelf) return;
-        if (!strongSelf.searchContainer.hidden) {
-            [strongSelf closeSearch];
-        }
+        strongSelf.searchContainer.hidden = YES;
+        if (strongSelf->_editorEngine) strongSelf->_editorEngine->isReplaceMode = false;
         if (strongSelf->_editorEngine && !strongSelf->_editorEngine->cursors.empty()) {
             size_t head = strongSelf->_editorEngine->cursors.back().head;
             int currentLine = strongSelf->_editorEngine->getLineIdx(head) + 1;
             strongSelf.goToLineField.text = [NSString stringWithFormat:@"%d", currentLine];
         }
         [UIView performWithoutAnimation:^{
-            [strongSelf.goToLineField becomeFirstResponder];
-            [strongSelf.view layoutIfNeeded];
-        }];
-        [UIView animateWithDuration:0.1 animations:^{
             strongSelf.goToLineContainer.hidden = NO;
             [strongSelf.view layoutIfNeeded];
-        } completion:nil];
+            [strongSelf.goToLineField becomeFirstResponder];
+        }];
+        [strongSelf syncKeyboardAvoidanceAndEnsureCaret:NO];
     };
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(keyboardWillShow:) name:UIKeyboardWillShowNotification object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(keyboardDidShow:) name:UIKeyboardDidShowNotification object:nil];
@@ -5221,15 +5236,17 @@ static NSString *s_iosClipboardSnapshot = nil;
     mainStack.layoutMargins = UIEdgeInsetsMake(8, 12, 8, 12);
     mainStack.layoutMarginsRelativeArrangement = YES;
     [self.searchContainer addSubview:mainStack];
+    NSLayoutConstraint *contentBottom = [mainStack.bottomAnchor constraintEqualToAnchor:self.searchContainer.safeAreaLayoutGuide.bottomAnchor];
+    contentBottom.priority = UILayoutPriorityRequired - 1;
     [NSLayoutConstraint activateConstraints:@[
         [bottomLine.bottomAnchor constraintEqualToAnchor:self.searchContainer.bottomAnchor],
         [bottomLine.leadingAnchor constraintEqualToAnchor:self.searchContainer.leadingAnchor],
         [bottomLine.trailingAnchor constraintEqualToAnchor:self.searchContainer.trailingAnchor],
         [bottomLine.heightAnchor constraintEqualToConstant:0.5],
         [mainStack.topAnchor constraintEqualToAnchor:self.searchContainer.topAnchor],
-        [mainStack.bottomAnchor constraintEqualToAnchor:self.searchContainer.bottomAnchor],
-        [mainStack.leadingAnchor constraintEqualToAnchor:self.searchContainer.leadingAnchor],
-        [mainStack.trailingAnchor constraintEqualToAnchor:self.searchContainer.trailingAnchor]
+        contentBottom,
+        [mainStack.leadingAnchor constraintEqualToAnchor:self.searchContainer.safeAreaLayoutGuide.leadingAnchor],
+        [mainStack.trailingAnchor constraintEqualToAnchor:self.searchContainer.safeAreaLayoutGuide.trailingAnchor]
     ]];
     auto createField = ^UITextField*(NSString *placeholder) {
         UITextField *tf = [[UITextField alloc] init];
@@ -5239,6 +5256,10 @@ static NSString *s_iosClipboardSnapshot = nil;
         tf.autocorrectionType = UITextAutocorrectionTypeNo;
         tf.returnKeyType = UIReturnKeySearch;
         tf.delegate = self;
+        tf.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+        NSLayoutConstraint *height = [tf.heightAnchor constraintGreaterThanOrEqualToConstant:44];
+        height.priority = UILayoutPriorityRequired - 1;
+        height.active = YES;
         [tf setContentHuggingPriority:249 forAxis:UILayoutConstraintAxisHorizontal];
         [tf setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
         return tf;
@@ -5310,10 +5331,7 @@ static NSString *s_iosClipboardSnapshot = nil;
     ]];
     searchBtnsStack.spacing = 12;
     searchBtnsStack.distribution = UIStackViewDistributionFill;
-    UIStackView *searchRow = [[UIStackView alloc] initWithArrangedSubviews:@[
-        self.searchField,
-        searchBtnsStack
-    ]];
+    MiuInputPanelRow *searchRow = [[MiuInputPanelRow alloc] initWithInput:self.searchField actions:searchBtnsStack];
     searchRow.spacing = 8;
     [mainStack addArrangedSubview:searchRow];
     self.replaceField = createField(NSLocalizedString(@"Replace...", nil));
@@ -5325,10 +5343,7 @@ static NSString *s_iosClipboardSnapshot = nil;
     ]];
     replaceBtnsStack.spacing = 12;
     replaceBtnsStack.distribution = UIStackViewDistributionFill;
-    self.replaceRowStack = [[UIStackView alloc] initWithArrangedSubviews:@[
-        self.replaceField,
-        replaceBtnsStack
-    ]];
+    self.replaceRowStack = [[MiuInputPanelRow alloc] initWithInput:self.replaceField actions:replaceBtnsStack];
     self.replaceRowStack.spacing = 8;
     self.replaceRowStack.hidden = YES;
     self.replaceRowStack.alpha = 0.0;
@@ -5346,9 +5361,19 @@ static NSString *s_iosClipboardSnapshot = nil;
     optionRow.spacing = 6;
     optionRow.alignment = UIStackViewAlignmentFill;
     optionRow.distribution = UIStackViewDistributionFill;
-    [mainStack addArrangedSubview:optionRow];
-    self.buttonsWidthConstraint = [searchBtnsStack.widthAnchor constraintEqualToAnchor:replaceBtnsStack.widthAnchor];
-    self.buttonsWidthConstraint.priority = UILayoutPriorityDefaultHigh;
+    UIScrollView *optionsScroll = [[UIScrollView alloc] init];
+    optionsScroll.showsHorizontalScrollIndicator = NO;
+    optionRow.translatesAutoresizingMaskIntoConstraints = NO;
+    [optionsScroll addSubview:optionRow];
+    [NSLayoutConstraint activateConstraints:@[
+        [optionRow.leadingAnchor constraintEqualToAnchor:optionsScroll.contentLayoutGuide.leadingAnchor],
+        [optionRow.trailingAnchor constraintEqualToAnchor:optionsScroll.contentLayoutGuide.trailingAnchor],
+        [optionRow.topAnchor constraintEqualToAnchor:optionsScroll.contentLayoutGuide.topAnchor],
+        [optionRow.bottomAnchor constraintEqualToAnchor:optionsScroll.contentLayoutGuide.bottomAnchor],
+        [optionRow.heightAnchor constraintEqualToAnchor:optionsScroll.frameLayoutGuide.heightAnchor],
+        [optionsScroll.heightAnchor constraintEqualToConstant:32]
+    ]];
+    [mainStack addArrangedSubview:optionsScroll];
 }
 - (void)updateOptionButtonVisual:(UIButton *)btn isSelected:(BOOL)isSelected {
     btn.selected = isSelected;
@@ -5426,16 +5451,14 @@ static NSString *s_iosClipboardSnapshot = nil;
     }
     [self prepareSearchQuery];
     [UIView performWithoutAnimation:^{
+        self.goToLineContainer.hidden = YES;
+        self.searchContainer.hidden = NO;
+        self.replaceRowStack.hidden = YES;
+        self.replaceRowStack.alpha = 0.0;
+        [self.view layoutIfNeeded];
         [self.searchField becomeFirstResponder];
-        [self.view layoutIfNeeded];
     }];
-    self.searchContainer.hidden = NO;
-    self.replaceRowStack.hidden = YES;
-    self.replaceRowStack.alpha = 0.0;
-    self.buttonsWidthConstraint.active = NO;
-    [UIView animateWithDuration:0.1 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
-        [self.view layoutIfNeeded];
-    } completion:nil];
+    [self syncKeyboardAvoidanceAndEnsureCaret:NO];
 }
 - (void)showReplaceNotif {
     if (_editorEngine) {
@@ -5446,20 +5469,18 @@ static NSString *s_iosClipboardSnapshot = nil;
     }
     [self prepareSearchQuery];
     [UIView performWithoutAnimation:^{
+        self.goToLineContainer.hidden = YES;
+        self.searchContainer.hidden = NO;
+        self.replaceRowStack.hidden = NO;
+        self.replaceRowStack.alpha = 1.0;
+        [self.view layoutIfNeeded];
         if (self.searchField.text.length == 0) {
             [self.searchField becomeFirstResponder];
         } else {
             [self.replaceField becomeFirstResponder];
         }
-        [self.view layoutIfNeeded];
     }];
-    self.searchContainer.hidden = NO;
-    self.replaceRowStack.hidden = NO;
-    self.replaceRowStack.alpha = 1.0;
-    self.buttonsWidthConstraint.active = YES;
-    [UIView animateWithDuration:0.1 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
-        [self.view layoutIfNeeded];
-    } completion:nil];
+    [self syncKeyboardAvoidanceAndEnsureCaret:NO];
 }
 - (BOOL)canBecomeFirstResponder {
     return YES;
