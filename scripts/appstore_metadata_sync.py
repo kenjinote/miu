@@ -1680,9 +1680,9 @@ def attach_build_and_submit(app_id, targets):
             print(f"[{plat}] Could not submit reviewSubmission {sub_id}: HTTP {r_sub_patch.status_code} {r_sub_patch.text[:300]}")
 
 
-def prepare_testflight_builds_only(app_id):
+def prepare_testflight_builds_only(app_id, target_platforms=("IOS", "MAC_OS")):
     print(f"\n=== Preparing {TARGET_VERSION} Builds for TestFlight Only (No App Store Review Submission) ===")
-    for plat in ("IOS", "MAC_OS"):
+    for plat in target_platforms:
         print(f"\n[{plat}] Looking for uploaded build for v{TARGET_VERSION} on TestFlight...")
         chosen_build_id = None
         chosen_build_ver = None
@@ -1778,7 +1778,8 @@ def main():
     app_id, app_name = get_app_id(headers)
 
     if testflight_only:
-        prepare_testflight_builds_only(app_id)
+        platforms = ["IOS"] if ios_only else (["MAC_OS"] if macos_only else ["IOS", "MAC_OS"])
+        prepare_testflight_builds_only(app_id, platforms)
         print(f"\n=== Completed TestFlight build preparation for v{TARGET_VERSION} (No App Store submission, release notes untouched) ===")
         return
 

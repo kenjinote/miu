@@ -63,6 +63,9 @@ jobs:
           fi
           fc-cache -f
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Install Python dependencies
         if: env.HAS_ASC_SECRETS == 'true'
         run: |

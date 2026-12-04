@@ -101,6 +101,10 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build
 
+      - uses: actions/setup-python@v5
+        if: env.HAS_ASC_SECRETS == 'true'
+        with:
+          python-version: '3.12'
       - name: Install Python dependencies for App Store Connect API
         if: env.HAS_ASC_SECRETS == 'true'
         run: |
@@ -400,7 +404,13 @@ jobs:
           PYTF
           else
             echo "=== Preparing Builds on TestFlight & Syncing Metadata ==="
-            python3 scripts/appstore_metadata_sync.py --testflight-only
+            if [ "${TARGET_PLATFORM}" = "ios" ]; then
+              python3 scripts/appstore_metadata_sync.py --testflight-only --ios-only
+            elif [ "${TARGET_PLATFORM}" = "macos" ]; then
+              python3 scripts/appstore_metadata_sync.py --testflight-only --macos-only
+            else
+              python3 scripts/appstore_metadata_sync.py --testflight-only
+            fi
             if [ "${TESTFLIGHT_ONLY}" != "true" ]; then
               if [ "${SUBMIT_FOR_REVIEW}" = "true" ]; then
                 if [ "${TARGET_PLATFORM}" = "macos" ]; then
