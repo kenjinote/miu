@@ -64,6 +64,7 @@
 		BAA1E1F82F4AE80000BA3D2C /* ms */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ms; path = ms.lproj/Localizable.strings; sourceTree = "<group>"; };
 		BAA1E1F92F4AE90000BA3D2C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		BAA1E1FC2F4AE91000BA3D2C /* miu_macOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = miu_macOS.entitlements; path = miu_macOS/miu_macOS.entitlements; sourceTree = "<group>"; };
+		C15800000000000000000002 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = miu_iOSLayoutTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -109,6 +110,7 @@
 			path = miu_macOS;
 			sourceTree = "<group>";
 		};
+		C15800000000000000000003 = {isa = PBXFileSystemSynchronizedRootGroup; path = tests/ios; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -135,12 +137,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C15800000000000000000005 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
 		BABDDE4D2F49D3BC00B3E84A = {
 			isa = PBXGroup;
 			children = (
+                C15800000000000000000003,
 				BAA1E1D92F4AE17800BA3D2C /* Localizable.strings */,
 				BAA1E1F92F4AE90000BA3D2C /* PrivacyInfo.xcprivacy */,
 				BAA1E1FC2F4AE91000BA3D2C /* miu_macOS.entitlements */,
@@ -221,7 +225,27 @@
 			productReference = BABDDE562F49D3BC00B3E84A /* miu.app */;
 			productType = "com.apple.product-type.application";
 		};
+		C15800000000000000000001 = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = C15800000000000000000008;
+            buildPhases = (C15800000000000000000004, C15800000000000000000005);
+            buildRules = ();
+            dependencies = (C15800000000000000000007);
+            fileSystemSynchronizedGroups = (C15800000000000000000003);
+            name = miu_iOSLayoutTests;
+            productName = miu_iOSLayoutTests;
+            productReference = C15800000000000000000002;
+            productType = "com.apple.product-type.bundle.unit-test";
+        };
 /* End PBXNativeTarget section */
+
+/* Begin PBXContainerItemProxy section */
+		C15800000000000000000006 = {isa = PBXContainerItemProxy; containerPortal = BABDDE4E2F49D3BC00B3E84A; proxyType = 1; remoteGlobalIDString = BA4A72FB2F4C1DC90045F2FD; remoteInfo = miu_iOS; };
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXTargetDependency section */
+		C15800000000000000000007 = {isa = PBXTargetDependency; target = BA4A72FB2F4C1DC90045F2FD; targetProxy = C15800000000000000000006; };
+/* End PBXTargetDependency section */
 
 /* Begin PBXProject section */
 		BABDDE4E2F49D3BC00B3E84A /* Project object */ = {
@@ -281,6 +305,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+                C15800000000000000000001,
 				BABDDE552F49D3BC00B3E84A /* miu_macOS */,
 				BA4A72FB2F4C1DC90045F2FD /* miu_iOS */,
 			);
@@ -323,6 +348,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C15800000000000000000004 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXVariantGroup section */
@@ -672,6 +698,40 @@
 			};
 			name = Release;
 		};
+        C15800000000000000000009 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                BUNDLE_LOADER = "$(TEST_HOST)";
+                TEST_HOST = "$(BUILT_PRODUCTS_DIR)/miu.app/miu";
+                GENERATE_INFOPLIST_FILE = YES;
+                PRODUCT_BUNDLE_IDENTIFIER = jp.hack.miu.layout-tests;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SDKROOT = iphoneos;
+                IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+                TARGETED_DEVICE_FAMILY = "1,2";
+                CLANG_ENABLE_MODULES = YES;
+                CLANG_ENABLE_OBJC_ARC = YES;
+                LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@loader_path/Frameworks");
+            };
+            name = Debug;
+        };
+        C1580000000000000000000A = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                BUNDLE_LOADER = "$(TEST_HOST)";
+                TEST_HOST = "$(BUILT_PRODUCTS_DIR)/miu.app/miu";
+                GENERATE_INFOPLIST_FILE = YES;
+                PRODUCT_BUNDLE_IDENTIFIER = jp.hack.miu.layout-tests;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SDKROOT = iphoneos;
+                IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+                TARGETED_DEVICE_FAMILY = "1,2";
+                CLANG_ENABLE_MODULES = YES;
+                CLANG_ENABLE_OBJC_ARC = YES;
+                LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@loader_path/Frameworks");
+            };
+            name = Release;
+        };
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -702,6 +762,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+        C15800000000000000000008 = {isa = XCConfigurationList; buildConfigurations = (C15800000000000000000009, C1580000000000000000000A); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
 	};
 	rootObject = BABDDE4E2F49D3BC00B3E84A /* Project object */;

@@ -1,0 +1,49 @@
+name: iOS input panel layout regression
+on:
+  workflow_dispatch:
+  push:
+    branches: ['codex/ios-input-layout-*']
+    paths: ['macOS/**', '.github/workflows/ios-layout-tests.yml']
+permissions:
+  contents: read
+jobs:
+  layout:
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select latest stable Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode*.app | grep -v -E 'Beta|Release_Candidate' | sort -V | tail -n 1)
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
+      - name: Build simulator encoding library
+        run: |
+          xcrun --sdk iphonesimulator clang++ -std=c++17 -O2 -target arm64-apple-ios16.0-simulator -Iinclude -c \
+            include/compact_enc_det/compact_enc_det.cc include/compact_enc_det/compact_enc_det_hint_code.cc \
+            include/util/encodings/encodings.cc include/util/languages/languages.cc
+          libtool -static -o macOS/libced_iOS.a compact_enc_det.o compact_enc_det_hint_code.o encodings.o languages.o
+      - name: Run actual UIKit layout regression on iPhone
+        run: |
+          set -o pipefail
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; d=json.load(sys.stdin); print(next(x["udid"] for k,v in sorted(d["devices"].items(),reverse=True) if "iOS" in k for x in v if "iPhone" in x["name"]))')
+          xcrun simctl boot "$DEVICE"
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl status_bar "$DEVICE" override --time '9:41'
+          xcodebuild -project macOS/miu.xcodeproj -scheme miu_iOS -configuration Debug \
+            -destination "platform=iOS Simulator,id=$DEVICE" -resultBundlePath layout-results.xcresult \
+            CODE_SIGNING_ALLOWED=NO test | tee layout-tests.log
+      - name: Export visual evidence
+        if: always()
+        run: |
+          if [ -d layout-results.xcresult ]; then
+            xcrun xcresulttool export attachments --path layout-results.xcresult --output-path screenshots
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-layout-results
+          path: |
+            layout-results.xcresult
+            layout-tests.log
+            screenshots
