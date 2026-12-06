@@ -75,7 +75,9 @@ static std::string htmlEscapeText(const std::string& s) {
 static std::vector<std::string> buildHighlightedLinesHtml(const std::string& code, const std::wstring& ext, bool isDark) {
     SyntaxDef syn;
     std::wstring low;
-    loadSyntaxDefForExtension(ext, syn, low);
+    if (ext != L"txt" && ext != L"plain") {
+        loadSyntaxDefForExtension(ext, syn, low);
+    }
 
     std::vector<std::string> linesHtml;
     int blockState = 0;

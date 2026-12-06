@@ -153,7 +153,7 @@ def build_and_run_engine_exporter(prefixes: list[str], work_dir: Path) -> dict:
 
     # Write binary record bundle for all requested prefixes
     slide_defs = [
-        ("s1", "md", 1, 1),
+        ("s1", "txt", 1, 0),
         ("s2", "md", 0, 1),
         ("s3", "md", 1, 1),
         ("s4", "log", 0, 0),
@@ -288,7 +288,7 @@ class SimpleCDP:
 # HTML / SVG Chrome & Slide Layout Builder
 # ============================================================================
 SLIDE_SPEC_ORDER = [
-    (1, "s1", "README.md", "split"),
+    (1, "s1", "memo.txt", "plain"),
     (2, "s2", "architecture.md", "split"),
     (3, "s3", "math_notes.md", "split"),
     (4, "s4", "access_audit.log", "regex"),
@@ -301,6 +301,13 @@ def _esc(s: str) -> str:
 
 
 def decorate_special_lines(lines_html: list, mode: str) -> list:
+    if mode == "plain":
+        out = list(lines_html)
+        for idx in range(len(out) - 1, -1, -1):
+            if out[idx].strip():
+                out[idx] = out[idx] + '<span class="mc-caret"></span>'
+                break
+        return out
     out = []
     first_warn = True
     for lh in lines_html:
@@ -508,7 +515,15 @@ def build_ios_replace_bar_html(ui_strings: dict, repl_val: str) -> str:
     """
 
 
-def build_editor_html(lines_html: list, font_px: float, line_h: float, max_lines: int, start_line: int = 1) -> str:
+def build_editor_html(
+    lines_html: list,
+    font_px: float,
+    line_h: float,
+    max_lines: int,
+    start_line: int = 1,
+    is_rtl: bool = False,
+    extra_cls: str = "",
+) -> str:
     rows = []
     for i, lh in enumerate(lines_html[:max_lines], start=start_line):
         content = lh if lh else "&nbsp;"
@@ -518,7 +533,9 @@ def build_editor_html(lines_html: list, font_px: float, line_h: float, max_lines
             f'<span class="ed-code">{content}</span>'
             f'</div>'
         )
-    return f'<div class="miu-editor" style="font-size:{font_px}px;line-height:{line_h};">{"".join(rows)}</div>'
+    cls_str = f"miu-editor {extra_cls}".strip()
+    dir_attr = ' dir="rtl"' if is_rtl else ""
+    return f'<div class="{cls_str}"{dir_attr} style="font-size:{font_px}px;line-height:{line_h};">{"".join(rows)}</div>'
 
 
 JS_AUTO_FIT = """
@@ -560,7 +577,19 @@ JS_AUTO_FIT = """
       sh.style.transformOrigin = 'top right';
     }
   });
-  document.querySelectorAll('.pane-top, .iphone-card .single-pane .miu-editor, .android-phone-card .single-pane .miu-editor').forEach(box => {
+  document.querySelectorAll('.plain-ed').forEach(ed => {
+    const par = ed.parentElement;
+    if (!par) return;
+    const isTabletFloating = !!ed.closest('.ipad-card, .android-tablet-card');
+    const bottomReserve = isTabletFloating ? 58 : 8;
+    const availH = par.clientHeight - bottomReserve;
+    if (availH > 0 && ed.scrollHeight > availH) {
+      const ratio = Math.max(0.82, availH / ed.scrollHeight);
+      const curFs = parseFloat(getComputedStyle(ed).fontSize);
+      ed.style.fontSize = (Math.floor(curFs * ratio * 10) / 10) + 'px';
+    }
+  });
+  document.querySelectorAll('.pane-top, .iphone-card .single-pane .miu-editor:not(.plain-ed), .android-phone-card .single-pane .miu-editor:not(.plain-ed)').forEach(box => {
     const boxBottom = box.getBoundingClientRect().bottom - 3;
     const lines = Array.from(box.querySelectorAll('.ed-line'));
     let cutFrom = -1;
@@ -606,10 +635,12 @@ def build_slide_html(
     md_css = engine_data["mdThemeCss"]
     lines_decorated = decorate_special_lines(slide["lines"], mode)
     preview_inner = slide["previewHtml"]
-    active_cat = "view" if mode == "split" else ("find" if mode == "regex" else "edit")
+    active_cat = "view" if mode == "split" else ("find" if mode == "regex" else ("edit" if mode == "multicursor" else ""))
     hl_land, hl_port = pack["headlines"][slide_key]
 
     is_rtl = bool(pack.get("rtl", False))
+    plain_rtl = is_rtl and mode == "plain"
+    plain_cls = "plain-ed" if mode == "plain" else ""
     hl_dir_attr = ' dir="rtl"' if is_rtl else ""
     prev_dir_attr = ' dir="rtl"' if is_rtl else ""
 
@@ -637,9 +668,11 @@ def build_slide_html(
             )
 
         fg_stat = "#F5F5F7" if is_dark else "#1D1D1F"
-        iphone_max_by_key = {"s1": 13, "s2": 11, "s3": 9, "s4": 13, "s5": 26}
+        iphone_max_by_key = {"s1": 22, "s2": 11, "s3": 9, "s4": 13, "s5": 26}
         ed_max = iphone_max_by_key.get(slide_key, 15)
-        ed_html = build_editor_html(lines_decorated, 11, 1.56, ed_max)
+        ed_font = 12.0 if mode == "plain" else 11
+        ed_lh = 1.72 if mode == "plain" else 1.56
+        ed_html = build_editor_html(lines_decorated, ed_font, ed_lh, ed_max, is_rtl=plain_rtl, extra_cls=plain_cls)
 
         if mode == "split":
             body_html = f"""
@@ -684,7 +717,10 @@ def build_slide_html(
             + "</span>"
         )
         fg_stat = "#F5F5F7" if is_dark else "#1D1D1F"
-        ed_html = build_editor_html(lines_decorated, 14, 1.66, 28)
+        ed_font = 15.5 if mode == "plain" else 14
+        ed_lh = 1.78 if mode == "plain" else 1.66
+        ed_max = 22 if mode == "plain" else 28
+        ed_html = build_editor_html(lines_decorated, ed_font, ed_lh, ed_max, is_rtl=plain_rtl, extra_cls=plain_cls)
 
         if mode == "split":
             body_html = f"""
@@ -759,6 +795,21 @@ def build_slide_html(
               {build_ios_replace_bar_html(ui_strings, pack['repl_val'])}
             </div>
             """
+        elif mode == "plain":
+            ed_left = build_editor_html(
+                lines_decorated[:11], 11.8, 1.72, 11, start_line=1, is_rtl=plain_rtl, extra_cls=plain_cls
+            )
+            ed_right = build_editor_html(
+                lines_decorated[11:], 11.8, 1.72, 10, start_line=12, is_rtl=plain_rtl, extra_cls=plain_cls
+            )
+            left_pane_body = f"""
+            <div class="duo-pane-inner">{ed_left}</div>
+            {build_ios_pill_bar_html(ui_strings, active_cat, compact=True)}
+            """
+            right_pane_body = f"""
+            <div class="duo-pane-inner">{ed_right}</div>
+            <div class="duo-status-foot">{_esc(pack.get('duo_plain_status', 'Ln 17, Col 24  ·  UTF-8  ·  LF'))}</div>
+            """
         else:
             ed_left = build_editor_html(lines_decorated[:13], 11, 1.62, 13, start_line=1)
             ed_right = build_editor_html(lines_decorated[13:], 11, 1.62, 12, start_line=14)
@@ -799,7 +850,10 @@ def build_slide_html(
             + "".join(f'<span class="{"hl-em" if em else "hl-sub"}">{_esc(txt)}</span>' for txt, em in hl_land)
             + "</span>"
         )
-        ed_html = build_editor_html(lines_decorated, 14, 1.66, 26)
+        ed_font = 15.5 if mode == "plain" else 14
+        ed_lh = 1.76 if mode == "plain" else 1.66
+        ed_max = 22 if mode == "plain" else 26
+        ed_html = build_editor_html(lines_decorated, ed_font, ed_lh, ed_max, is_rtl=plain_rtl, extra_cls=plain_cls)
 
         if mode == "split":
             body_html = f"""
@@ -852,10 +906,12 @@ def build_slide_html(
                 for row in hl_port
             )
         fg_stat = "#F5F5F7" if is_dark else "#1D1D1F"
-        aphone_max = {"s1": 13, "s2": 11, "s3": 9, "s4": 12, "s5": 25}
-        ed_font = 10.3 if mode == "split" else 10.8
-        ed_lh = 1.48 if mode == "split" else 1.52
-        ed_html = build_editor_html(lines_decorated, ed_font, ed_lh, aphone_max.get(slide_key, 13))
+        aphone_max = {"s1": 22, "s2": 11, "s3": 9, "s4": 12, "s5": 25}
+        ed_font = 11.5 if mode == "plain" else (10.3 if mode == "split" else 10.8)
+        ed_lh = 1.66 if mode == "plain" else (1.48 if mode == "split" else 1.52)
+        ed_html = build_editor_html(
+            lines_decorated, ed_font, ed_lh, aphone_max.get(slide_key, 13), is_rtl=plain_rtl, extra_cls=plain_cls
+        )
 
         if mode == "split":
             body_html = f"""
@@ -900,7 +956,10 @@ def build_slide_html(
             + "</span>"
         )
         fg_stat = "#F5F5F7" if is_dark else "#1D1D1F"
-        ed_html = build_editor_html(lines_decorated, 13, 1.62, 24)
+        ed_font = 14.5 if mode == "plain" else 13
+        ed_lh = 1.72 if mode == "plain" else 1.62
+        ed_max = 22 if mode == "plain" else 24
+        ed_html = build_editor_html(lines_decorated, ed_font, ed_lh, ed_max, is_rtl=plain_rtl, extra_cls=plain_cls)
 
         if mode == "split":
             body_html = f"""
@@ -944,7 +1003,10 @@ def build_slide_html(
             + "".join(f'<span class="{"hl-em" if em else "hl-sub"}">{_esc(txt)}</span>' for txt, em in hl_land)
             + "</span>"
         )
-        ed_html = build_editor_html(lines_decorated, 13.5, 1.62, 24)
+        ed_font = 15.0 if mode == "plain" else 13.5
+        ed_lh = 1.74 if mode == "plain" else 1.62
+        ed_max = 22 if mode == "plain" else 24
+        ed_html = build_editor_html(lines_decorated, ed_font, ed_lh, ed_max, is_rtl=plain_rtl, extra_cls=plain_cls)
         cap_stroke = "#D4D4D8" if is_dark else "#3F3F46"
 
         if mode == "split":
@@ -1092,7 +1154,7 @@ def build_slide_html(
   .header-landscape-win .hl-em + .hl-sub,
   .header-landscape-win .hl-sub + .hl-em {{ margin-left: 0.22em; }}
   .headline[dir="rtl"] .hl-em + .hl-sub,
-  .headline[dir="rtl"] .hl-sub + .hl-em {{ margin-left: 0; margin-right: 0.24em; }}
+  .headline[dir="rtl"] .hl-sub + .hl-em {{ margin-left: 0 !important; margin-right: 0.30em !important; display: inline-block; }}
   #__miu_root[dir="rtl"] math {{ direction: ltr; unicode-bidi: isolate; }}
   #__miu_root[dir="rtl"] .pele-diagram {{ direction: ltr; }}
   #__miu_root[dir="rtl"] ul, #__miu_root[dir="rtl"] ol {{ padding-right: 1.8em !important; padding-left: 0 !important; }}
@@ -1443,6 +1505,21 @@ def build_slide_html(
     font-variant-ligatures: none;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }}
+  .miu-editor.plain-ed {{
+    padding: 16px 20px 14px 0;
+  }}
+  .miu-editor[dir="rtl"] {{
+    padding: 16px 0 14px 20px;
+  }}
+  .miu-editor[dir="rtl"] .ed-ln {{
+    padding-right: 0;
+    padding-left: 12px;
+    text-align: left;
+  }}
+  .miu-editor[dir="rtl"] .mc-caret {{
+    margin-left: 0;
+    margin-right: 1px;
   }}
   .ed-line {{
     display: flex;

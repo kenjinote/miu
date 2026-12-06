@@ -1396,19 +1396,25 @@ def get_or_create_submission(headers, product_id):
     print(f"Created new draft submission: {new_sub.get('id')}")
     return new_sub
 
-def upload_and_update_submission(headers, product_id, submission_data, bundle_path, version, release_notes=None):
+def upload_and_update_submission(headers, product_id, submission_data, bundle_path, version, release_notes=None, screenshots_only=False):
     sub_id = submission_data["id"]
     file_upload_url = submission_data["fileUploadUrl"]
-    bundle_filename = os.path.basename(bundle_path)
+    bundle_filename = os.path.basename(bundle_path) if bundle_path else ""
     root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-    # 1. Create zip package with bundle and all 140 Retina screenshots (28 locales × 5 slides)
-    zip_path = os.path.splitext(bundle_path)[0] + ".zip"
-    print(f"Packaging bundle and screenshots into zip: {zip_path}...")
+    # 1. Create zip package with (optional) bundle and all 140 Retina screenshots (28 locales × 5 slides)
     screenshots_dir = os.path.join(root_dir, "package", "screenshots")
+    if screenshots_only:
+        import tempfile
+        zip_path = os.path.join(tempfile.gettempdir(), f"miu_msstore_screenshots_{version}.zip")
+        print(f"Packaging 140 Retina screenshots (screenshots_only) into zip: {zip_path}...")
+    else:
+        zip_path = os.path.splitext(bundle_path)[0] + ".zip"
+        print(f"Packaging bundle and screenshots into zip: {zip_path}...")
 
     with zipfile.ZipFile(zip_path, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
-        zf.write(bundle_path, arcname=bundle_filename)
+        if not screenshots_only:
+            zf.write(bundle_path, arcname=bundle_filename)
         if os.path.exists(screenshots_dir):
             for img_file in sorted(os.listdir(screenshots_dir)):
                 if img_file.endswith(".png"):
@@ -1425,24 +1431,30 @@ def upload_and_update_submission(headers, product_id, submission_data, bundle_pa
             headers={"x-ms-blob-type": "BlockBlob"},
             timeout=600
         )
+    if screenshots_only and os.path.exists(zip_path):
+        try:
+            os.remove(zip_path)
+        except OSError:
+            pass
     up_resp.raise_for_status()
     print("Zip package uploaded successfully.")
 
-    # 3. Update applicationPackages
-    existing_packages = submission_data.get("applicationPackages", [])
-    new_packages = []
-    for pkg in existing_packages:
-        if pkg.get("id"):  # Only existing packages with an ID can be marked PendingDelete
-            pkg_copy = dict(pkg)
-            pkg_copy["fileStatus"] = "PendingDelete"
-            new_packages.append(pkg_copy)
-    new_packages.append({
-        "fileName": bundle_filename,
-        "fileStatus": "PendingUpload",
-        "minimumDirectXVersion": "None",
-        "minimumSystemRam": "None"
-    })
-    submission_data["applicationPackages"] = new_packages
+    # 3. Update applicationPackages (preserve existing Uploaded package when screenshots_only=True)
+    if not screenshots_only:
+        existing_packages = submission_data.get("applicationPackages", [])
+        new_packages = []
+        for pkg in existing_packages:
+            if pkg.get("id"):  # Only existing packages with an ID can be marked PendingDelete
+                pkg_copy = dict(pkg)
+                pkg_copy["fileStatus"] = "PendingDelete"
+                new_packages.append(pkg_copy)
+        new_packages.append({
+            "fileName": bundle_filename,
+            "fileStatus": "PendingUpload",
+            "minimumDirectXVersion": "None",
+            "minimumSystemRam": "None"
+        })
+        submission_data["applicationPackages"] = new_packages
 
     # 4. Multi-language listings and screenshots
     listings = submission_data.setdefault("listings", {})
@@ -1459,7 +1471,7 @@ def upload_and_update_submission(headers, product_id, submission_data, bundle_pa
 
     def _build_5_screenshot_items(prefix: str, existing_images: list | None) -> list:
         pack = get_lang_pack(prefix)
-        shortcuts = ("(Alt+P)", "(Alt+P)", "(Alt+P)", "(Ctrl+H)", "(Ctrl+D)")
+        shortcuts = ("", "(Alt+P)", "(Alt+P)", "(Ctrl+H)", "(Ctrl+D)")
         sep = "" if prefix in ("ja", "zh_cn", "zh_tw") else " "
         caps5 = []
         for idx, sk in enumerate(("s1", "s2", "s3", "s4", "s5")):
@@ -1563,15 +1575,17 @@ def poll_submission_status(headers, product_id, submission_id, max_attempts=24, 
                 return st
     return "CommitProcessing"
 
-def release_to_store(root_dir, version, msbuild_path, skip_build=False, custom_notes=None, do_commit=True):
+def release_to_store(root_dir, version, msbuild_path, skip_build=False, custom_notes=None, do_commit=True, screenshots_only=False):
     tenant_id, client_id, client_secret, product_id = get_store_credentials(root_dir)
     if not all([tenant_id, client_id, client_secret, product_id]):
         print("[Notice] Microsoft Store credentials not found. Skipping Store release.")
         return False
 
-    print(f"\n{'='*50}\nStarting Microsoft Store Release for v{version}\n{'='*50}")
+    print(f"\n{'='*50}\nStarting Microsoft Store Release for v{version} (screenshots_only={screenshots_only})\n{'='*50}")
 
-    if not skip_build:
+    if screenshots_only:
+        bundle_path = None
+    elif not skip_build:
         bundle_path = build_store_package(root_dir, version, msbuild_path)
     else:
         bundle_path = os.path.join(root_dir, "package", "AppPackages", f"package_{version}.0_Test", f"package_{version}.0_x64.appxbundle")
@@ -1587,7 +1601,7 @@ def release_to_store(root_dir, version, msbuild_path, skip_build=False, custom_n
     sub_data = get_or_create_submission(headers, product_id)
     sub_id = sub_data["id"]
 
-    upload_and_update_submission(headers, product_id, sub_data, bundle_path, version, custom_notes)
+    upload_and_update_submission(headers, product_id, sub_data, bundle_path, version, custom_notes, screenshots_only=screenshots_only)
 
     if do_commit:
         commit_submission(headers, product_id, sub_id)
