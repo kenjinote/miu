@@ -1,5 +1,6 @@
 #define NOMINMAX
 #include "MiuAppContainer.h"
+#include "MiuFileWatch.h"
 #include <windowsstoragecom.h>
 #include <shobjidl_core.h>
 #include <roapi.h>
@@ -151,27 +152,39 @@ HRESULT openRead(const std::wstring& path, HANDLE& handle) noexcept {
     } catch (...) { return to_hresult(); }
 }
 
-// Called on a newly created background thread, never on the editor's STA thread.
-// A read-only lookup avoids changing FutureAccessList while a picker is active.
-HRESULT getWriteTimeOnWorker(const std::wstring& path, FILETIME& time) noexcept {
-    time = {};
-    HRESULT init = RoInitialize(RO_INIT_MULTITHREADED);
-    if (FAILED(init)) return init;
-    struct ApartmentGuard { ~ApartmentGuard() { RoUninitialize(); } } apartmentGuard;
+static fire_and_forget readWriteTimeAsync(std::shared_ptr<MiuFileWatch> state, MiuFileWatch::Ticket ticket,
+                                          HWND target, UINT completionMessage) {
     try {
-        auto token = findToken(path);
-        auto file = token.empty()
-            ? StorageFile::GetFileFromPathAsync(path).get()
-            : StorageApplicationPermissions::FutureAccessList().GetFileAsync(token).get();
+        co_await resume_background();
+        // A read-only lookup avoids changing FutureAccessList while a picker is active.
+        auto token = findToken(ticket.path);
+        auto file = co_await (token.empty()
+            ? StorageFile::GetFileFromPathAsync(ticket.path)
+            : StorageApplicationPermissions::FutureAccessList().GetFileAsync(token));
         auto access = file.as<IStorageItemHandleAccess>();
-        HANDLE handle = INVALID_HANDLE_VALUE;
+        winrt::handle handle;
         check_hresult(access->Create(HAO_READ, HSO_SHARE_READ | HSO_SHARE_WRITE | HSO_SHARE_DELETE,
-                                     HO_SEQUENTIAL_SCAN, nullptr, &handle));
-        BOOL ok = GetFileTime(handle, nullptr, nullptr, &time);
-        DWORD error = ok ? ERROR_SUCCESS : GetLastError();
-        CloseHandle(handle);
-        return ok ? S_OK : HRESULT_FROM_WIN32(error);
-    } catch (...) { return to_hresult(); }
+                                     HO_SEQUENTIAL_SCAN, nullptr, handle.put()));
+        FILETIME time{};
+        check_bool(GetFileTime(handle.get(), nullptr, nullptr, &time));
+        const auto observed = (std::uint64_t(time.dwHighDateTime) << 32) | time.dwLowDateTime;
+        state->complete(std::move(ticket), true, observed, [target, completionMessage] {
+            PostMessageW(target, completionMessage, 0, 0);
+        });
+    } catch (...) {
+        state->cancel(ticket);
+    }
+}
+
+void checkWriteTimeAsync(const std::shared_ptr<MiuFileWatch>& state, const std::wstring& path,
+                         std::uint64_t baseline, HWND target, UINT completionMessage) noexcept {
+    MiuFileWatch::Ticket ticket;
+    try {
+        if (state->begin(path, baseline, ticket))
+            readWriteTimeAsync(state, std::move(ticket), target, completionMessage);
+    } catch (...) {
+        state->cancel(ticket);
+    }
 }
 
 HRESULT commitFile(const std::wstring& path, const std::wstring& stagedPath) noexcept {
