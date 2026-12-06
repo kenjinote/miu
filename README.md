@@ -4,7 +4,7 @@ miuをフォークしてWindows版をAppContainerでよりセキュアに利用�
 
 本プロジェクトは文字コード判定に Google `compact_enc_det` を使用しています（ソースコードおよびビルド済みライブラリはリポジトリ内に同梱されています）。
 
-### 1. Windows 版のビルド
+### 1. ビルド
 
 `lib/ced.lib` および `include/compact_enc_det/` が同梱されているため、そのまま Visual Studio または MSBuild でビルドできます。
 
@@ -45,43 +45,3 @@ cmake --build . --config Release
 ```
 生成された `ced.lib` を `lib/` ディレクトリに配置してください。
 </details>
-
-### 2. macOS / iOS / iPadOS 版のビルド
-
-1. 同梱スクリプトを実行して、macOS 用（Universal `arm64` + `x86_64`）の `macOS/libced.a` および iOS 用（`arm64`）の `macOS/libced_iOS.a` をビルドします。
-
-```sh
-sh macOS/ci_scripts/ci_post_clone.sh
-```
-
-2. `macOS/miu.xcodeproj` を Xcode で開くか、`xcodebuild` でビルドします。
-
-```sh
-# macOS 版
-xcodebuild -project macOS/miu.xcodeproj -target miu_macOS -configuration Release build
-
-# iOS / iPadOS 版
-xcodebuild -project macOS/miu.xcodeproj -target miu_iOS -sdk iphoneos -configuration Release build
-```
-
-### 3. Android 版のビルド
-
-`FreeType`・`HarfBuzz`・`libpng` は CMake (`FetchContent`) により自動取得され、`compact_enc_det` も `Android/app/src/main/cpp/compact_enc_det/` に同梱されています。JDK 17 以降の環境で Gradle からそのままビルドできます。
-
-```sh
-cd Android
-./gradlew assembleDebug
-# リリース用 App Bundle (.aab) を作成する場合:
-./gradlew bundleRelease
-```
-
-## ダウンロード ⬇
-
-- **Windows（実行ファイル＆インストーラ）**: [https://github.com/kenjinote/miu/releases](https://github.com/kenjinote/miu/releases)
-- **Windows（Microsoft ストア）**: [https://apps.microsoft.com/detail/9nblggh35lxs](https://apps.microsoft.com/detail/9nblggh35lxs)
-- **iOS / iPadOS / macOS（App Store）**: [https://apps.apple.com/jp/app/miu/id6759484253](https://apps.apple.com/jp/app/miu/id6759484253)
-- **Android（Google Play）**: [https://play.google.com/store/apps/details?id=jp.hack.miu](https://play.google.com/store/apps/details?id=jp.hack.miu)
-
-## 連絡先 📬
-
-ご意見・ご要望・バグ報告は [Issues](https://github.com/kenjinote/miu/issues) または [X/Twitter @kenjinote](https://x.com/kenjinote) までお願いいたします。
