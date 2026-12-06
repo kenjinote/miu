@@ -153,7 +153,7 @@ def build_and_run_engine_exporter(prefixes: list[str], work_dir: Path) -> dict:
 
     # Write binary record bundle for all requested prefixes
     slide_defs = [
-        ("s1", "txt", 1, 0),
+        ("s1", "txt", 0, 0),
         ("s2", "md", 0, 1),
         ("s3", "md", 1, 1),
         ("s4", "log", 0, 0),
@@ -298,6 +298,60 @@ SLIDE_SPEC_ORDER = [
 
 def _esc(s: str) -> str:
     return html_mod.escape(s, quote=True)
+
+
+def build_frosted_desktop_bg_svg(vw: int, vh: int) -> str:
+    """Subtle pastel silk ribbons on #F2F2F7 behind desktop Slide 1 to showcase frosted-glass translucency."""
+    return f"""
+    <svg class="frosted-bg-svg" viewBox="0 0 {vw} {vh}" width="{vw}" height="{vh}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="ribSky" x1="0%" y1="100%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#60A5FA" stop-opacity="0.28"/>
+          <stop offset="52%" stop-color="#818CF8" stop-opacity="0.22"/>
+          <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.26"/>
+        </linearGradient>
+        <linearGradient id="ribWarm" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#C084FC" stop-opacity="0.20"/>
+          <stop offset="52%" stop-color="#F472B6" stop-opacity="0.16"/>
+          <stop offset="100%" stop-color="#FDBA74" stop-opacity="0.20"/>
+        </linearGradient>
+        <linearGradient id="ribAqua" x1="0%" y1="100%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#5EEAD4" stop-opacity="0.18"/>
+          <stop offset="100%" stop-color="#93C5FD" stop-opacity="0.22"/>
+        </linearGradient>
+        <radialGradient id="orbSoft1" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#93C5FD" stop-opacity="0.30"/>
+          <stop offset="100%" stop-color="#93C5FD" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="orbSoft2" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#FBCFE8" stop-opacity="0.26"/>
+          <stop offset="100%" stop-color="#FBCFE8" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <rect width="{vw}" height="{vh}" fill="#F2F2F7"/>
+      <circle cx="{int(vw * 0.74)}" cy="{int(vh * 0.48)}" r="{int(vh * 0.40)}" fill="url(#orbSoft1)"/>
+      <circle cx="{int(vw * 0.28)}" cy="{int(vh * 0.70)}" r="{int(vh * 0.36)}" fill="url(#orbSoft2)"/>
+      <path d="M -80 {int(vh * 0.75)}
+               C {int(vw * 0.22)} {int(vh * 0.52)}, {int(vw * 0.48)} {int(vh * 0.84)}, {int(vw * 0.76)} {int(vh * 0.48)}
+               C {int(vw * 0.90)} {int(vh * 0.30)}, {int(vw * 0.98)} {int(vh * 0.30)}, {vw + 90} {int(vh * 0.36)}
+               L {vw + 90} {int(vh * 0.62)}
+               C {int(vw * 0.92)} {int(vh * 0.52)}, {int(vw * 0.80)} {int(vh * 0.70)}, {int(vw * 0.56)} {int(vh * 0.92)}
+               C {int(vw * 0.32)} {int(vh * 1.05)}, {int(vw * 0.12)} {int(vh * 0.88)}, -80 {int(vh * 0.95)} Z"
+            fill="url(#ribSky)"/>
+      <path d="M -70 {int(vh * 0.48)}
+               C {int(vw * 0.18)} {int(vh * 0.36)}, {int(vw * 0.45)} {int(vh * 0.64)}, {int(vw * 0.72)} {int(vh * 0.40)}
+               C {int(vw * 0.88)} {int(vh * 0.26)}, {int(vw * 0.96)} {int(vh * 0.38)}, {vw + 80} {int(vh * 0.27)}
+               L {vw + 80} {int(vh * 0.45)}
+               C {int(vw * 0.90)} {int(vh * 0.54)}, {int(vw * 0.74)} {int(vh * 0.52)}, {int(vw * 0.48)} {int(vh * 0.76)}
+               C {int(vw * 0.24)} {int(vh * 0.85)}, {int(vw * 0.08)} {int(vh * 0.62)}, -70 {int(vh * 0.65)} Z"
+            fill="url(#ribWarm)"/>
+      <path d="M {int(vw * 0.44)} {vh + 40}
+               C {int(vw * 0.58)} {int(vh * 0.72)}, {int(vw * 0.72)} {int(vh * 0.44)}, {vw + 70} {int(vh * 0.48)}
+               L {vw + 70} {int(vh * 0.72)}
+               C {int(vw * 0.82)} {int(vh * 0.68)}, {int(vw * 0.70)} {int(vh * 0.86)}, {int(vw * 0.58)} {vh + 40} Z"
+            fill="url(#ribAqua)"/>
+    </svg>
+    """
 
 
 def decorate_special_lines(lines_html: list, mode: str) -> list:
@@ -641,6 +695,8 @@ def build_slide_html(
     is_rtl = bool(pack.get("rtl", False))
     plain_rtl = is_rtl and mode == "plain"
     plain_cls = "plain-ed" if mode == "plain" else ""
+    is_frosted_desktop = (slide_key == "s1" and display_type in ("WINDOWS_DESKTOP", "APP_DESKTOP"))
+    frosted_cls = " frosted-desktop" if is_frosted_desktop else ""
     hl_dir_attr = ' dir="rtl"' if is_rtl else ""
     prev_dir_attr = ' dir="rtl"' if is_rtl else ""
 
@@ -876,7 +932,7 @@ def build_slide_html(
             """
 
         device_html = f"""
-        <div class="device-card mac-card {'dark' if is_dark else 'light'}">
+        <div class="device-card mac-card {'dark' if is_dark else 'light'}{frosted_cls}">
           <div class="mac-titlebar">
             <div class="mac-dots">
               <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
@@ -1036,7 +1092,7 @@ def build_slide_html(
             else ""
         )
         device_html = f"""
-        <div class="device-card win-card {'dark' if is_dark else 'light'}">
+        <div class="device-card win-card {'dark' if is_dark else 'light'}{frosted_cls}">
           <div class="win-titlebar">
             <div class="win-tb-left">
               {icon_tag}
@@ -1068,6 +1124,7 @@ def build_slide_html(
         "'Leelawadee UI', 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', 'Noto Sans', monospace"
     )
 
+    frosted_bg_html = build_frosted_desktop_bg_svg(vw, vh) if is_frosted_desktop else ""
     html = f"""<!DOCTYPE html>
 <html lang="{pack['html_lang']}" data-theme="{'dark' if is_dark else 'light'}">
 <head>
@@ -1626,6 +1683,45 @@ def build_slide_html(
     vertical-align: text-bottom;
     margin-left: 0.5px;
   }}
+  html[data-theme="light"] .mc-caret {{
+    background: #007AFF;
+  }}
+  .frosted-bg-svg {{
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+    pointer-events: none;
+  }}
+  .stage > .headline,
+  .stage > .device-card {{
+    position: relative;
+    z-index: 1;
+  }}
+  .device-card.frosted-desktop {{
+    background: rgba(255, 255, 255, 0.62) !important;
+    backdrop-filter: blur(28px) saturate(145%);
+    -webkit-backdrop-filter: blur(28px) saturate(145%);
+    border: 1px solid rgba(255, 255, 255, 0.88) !important;
+    border-bottom: none !important;
+    outline: 1px solid rgba(15, 23, 42, 0.07);
+    box-shadow:
+      0 22px 52px rgba(15, 23, 42, 0.08),
+      0 4px 14px rgba(15, 23, 42, 0.04),
+      inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  }}
+  .device-card.frosted-desktop .win-titlebar {{
+    background: rgba(250, 251, 253, 0.50) !important;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.07) !important;
+  }}
+  .device-card.frosted-desktop .mac-titlebar {{
+    background: rgba(252, 252, 254, 0.48) !important;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.07) !important;
+  }}
+  .device-card.frosted-desktop .ed-ln {{
+    color: #767B85 !important;
+  }}
 
   .ios-pillbar-wrap {{
     height: 48px;
@@ -1936,6 +2032,7 @@ def build_slide_html(
 </head>
 <body data-page-token="{_esc(f'{prefix}_{display_type}_{slide_idx}')}">
   <div class="stage">
+    {frosted_bg_html}
     <div class="headline {header_cls}"{hl_dir_attr}>{headline_html}</div>
     {device_html}
   </div>
