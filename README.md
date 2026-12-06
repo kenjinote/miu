@@ -21,15 +21,13 @@ Visual Studio の C++ ビルドツールと Windows SDK、[WinApp CLI](https://g
 ```powershell
 # 開発用の自己署名証明書を生成する場合
 New-Item -ItemType Directory -Force out | Out-Null
-winapp cert generate --manifest .\package\PartialTrust.appxmanifest --output .\out\miu-test.pfx --export-cer
-.\scripts\build_partial_msix.ps1 -Certificate .\out\miu-test.pfx
-```
-
-出力先は `out\miu-partial-trust-x64.msix` です。これは Microsoft Store 版とは別のパッケージ ID です。自己署名の証明書は開発・検証用で、インストール先で公開証明書を信頼する必要があります。例えば管理者の PowerShell で、生成した `.cer` をコンピューターの「信頼された人」ストアに登録してから、MSIX をインストールできます。
-
-```powershell
-Import-Certificate -FilePath .\out\miu-test.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
-Add-AppxPackage .\out\miu-partial-trust-x64.msix
+winapp cert generate --manifest .\package\PartialTrust.appxmanifest --output .\out\miu-partial-trust.pfx --export-cer
+.\scripts\build_partial_msix.ps1 -Certificate .\out\miu-partial-trust.pfx
+Import-Certificate -FilePath .\out\miu-partial-trust.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople # この行だけ要admin
+Add-AppxPackage .\out\miu-partial-trust-x64.msix # CLIでインストールの場合
+# .\outをエクスプローラーで開いてmiu-partial-trust-x64.msixをダブルクリックするか
+# Invoke-Item .\out\miu-partial-trust-x64.msix
+# でMSIX GUIインストーラーの画面が開く
 ```
 
 配布時は信頼された証明書で署名し、その Publisher をマニフェストの `Identity.Publisher` と一致させてください。証明書を指定しなければ未署名パッケージが生成されます。`.pfx` には秘密鍵が含まれるため配布しないでください。

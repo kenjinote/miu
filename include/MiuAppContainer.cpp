@@ -4,6 +4,8 @@
 #include <windowsstoragecom.h>
 #include <shobjidl_core.h>
 #include <roapi.h>
+#include <winrt/Windows.ApplicationModel.h>
+#include <winrt/Windows.ApplicationModel.Activation.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Storage.h>
@@ -110,6 +112,25 @@ static StorageFile resolve(const std::wstring& path) {
     auto file = waitFor(StorageFile::GetFileFromPathAsync(path));
     remember(file);
     return file;
+}
+
+// Explorer file activation supplies a StorageFile with access to the selected file.
+// A command-line path alone does not carry that grant into AppContainer.
+HRESULT rememberActivatedFile(std::wstring& path) noexcept {
+    path.clear();
+    if (!isActive()) return S_FALSE;
+    try {
+        ensureApartment();
+        auto args = winrt::Windows::ApplicationModel::AppInstance::GetActivatedEventArgs();
+        if (!args || args.Kind() != winrt::Windows::ApplicationModel::Activation::ActivationKind::File)
+            return S_FALSE;
+        auto files = args.as<winrt::Windows::ApplicationModel::Activation::IFileActivatedEventArgs>().Files();
+        if (files.Size() == 0) return E_INVALIDARG;
+        auto file = files.GetAt(0).as<StorageFile>();
+        remember(file);
+        path = file.Path().c_str();
+        return path.empty() ? E_INVALIDARG : S_OK;
+    } catch (...) { return to_hresult(); }
 }
 
 HRESULT pickFile(HWND owner, bool save, const std::wstring& suggestedName, std::wstring& path) noexcept {

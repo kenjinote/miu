@@ -11,7 +11,7 @@
   <Identity
     Name="Miu.PartialTrust"
     Publisher="CN=Miu PartialTrust"
-    Version="1.0.58.4" />
+    Version="1.0.58.6" />
 
   <Properties>
     <DisplayName>miu</DisplayName>
@@ -196,6 +196,6 @@
   </Applications>
 
   <Capabilities>
-    
+    <rescap:Capability Name="broadFileSystemAccess" />
   </Capabilities>
 </Package>

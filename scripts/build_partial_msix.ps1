@@ -29,6 +29,10 @@ New-Item -ItemType Directory -Force -Path $build, $intermediate, $stage, (Split-
 & msbuild $project /m /p:Configuration=Release /p:Platform=x64 "/p:OutDir=$build\" "/p:IntDir=$intermediate\" /verbosity:minimal /nologo
 if ($LASTEXITCODE -ne 0) { throw 'MSBuild failed.' }
 Copy-Item -LiteralPath (Join-Path $build 'miu.exe') -Destination (Join-Path $stage 'miu.exe') -Force
+$obsoleteCommandDll = Join-Path $stage 'MiuExplorerCommand.dll'
+if (Test-Path -LiteralPath $obsoleteCommandDll) {
+    Remove-Item -LiteralPath $obsoleteCommandDll -Force
+}
 
 $arguments = @('package', $stage, '--manifest', $manifest, '--output', $outputPath)
 if ($Certificate) {
