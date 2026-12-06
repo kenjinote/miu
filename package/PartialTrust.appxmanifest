@@ -3,15 +3,15 @@
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
-  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3" xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3" xmlns:uap2="http://schemas.microsoft.com/appx/manifest/uap/windows10/2" xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
-  IgnorableNamespaces="uap uap3 uap10 rescap desktop">
+  IgnorableNamespaces="uap uap3 uap10 rescap desktop uap2">
 	
   <Identity
     Name="Miu.PartialTrust"
     Publisher="CN=Miu PartialTrust"
-    Version="1.0.58.3" />
+    Version="1.0.58.4" />
 
   <Properties>
     <DisplayName>miu</DisplayName>
@@ -41,7 +41,10 @@
 
 		<Extensions>
 			<uap:Extension Category="windows.fileTypeAssociation">
-				<uap:FileTypeAssociation Name="textfiles">
+				<uap3:FileTypeAssociation Name="textfiles">
+						<uap2:SupportedVerbs>
+							<uap3:Verb Id="OpenWithMiu">Open with miu</uap3:Verb>
+						</uap2:SupportedVerbs>
 					<uap:SupportedFileTypes>
 						<uap:FileType>.txt</uap:FileType>
 						<uap:FileType>.log</uap:FileType>
@@ -185,7 +188,7 @@
 						<uap:FileType>.diff</uap:FileType>
 						<uap:FileType>.patch</uap:FileType>
 					</uap:SupportedFileTypes>
-				</uap:FileTypeAssociation>
+				</uap3:FileTypeAssociation>
 			</uap:Extension>
 		</Extensions>
 
