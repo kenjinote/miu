@@ -14,11 +14,15 @@ $intermediate = Join-Path $root 'out\partial-obj'
 $stage = Join-Path $root 'out\partial-msix-stage'
 $outputPath = if ([IO.Path]::IsPathRooted($Output)) { $Output } else { Join-Path $root $Output }
 
-# Keep the independent package in sync with the app's Store package version.
+# Keep the app version in sync while allowing a separate MSIX revision.
 [xml]$sourceManifest = Get-Content (Join-Path $root 'package\Package.appxmanifest') -Raw
 [xml]$partialManifest = Get-Content $manifest -Raw
-if ($partialManifest.Package.Identity.Version -ne $sourceManifest.Package.Identity.Version) {
-    throw 'Update the version in package\PartialTrust.appxmanifest to match package\Package.appxmanifest.'
+$sourceVersion = [version]$sourceManifest.Package.Identity.Version
+$partialVersion = [version]$partialManifest.Package.Identity.Version
+if ($partialVersion.Major -ne $sourceVersion.Major -or
+    $partialVersion.Minor -ne $sourceVersion.Minor -or
+    $partialVersion.Build -ne $sourceVersion.Build) {
+    throw 'Update the major, minor and build version in package\PartialTrust.appxmanifest to match package\Package.appxmanifest.'
 }
 
 New-Item -ItemType Directory -Force -Path $build, $intermediate, $stage, (Split-Path -Parent $outputPath) | Out-Null

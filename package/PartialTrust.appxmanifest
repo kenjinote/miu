@@ -11,7 +11,7 @@
   <Identity
     Name="Miu.PartialTrust"
     Publisher="CN=Miu PartialTrust"
-    Version="1.0.58.0" />
+    Version="1.0.58.1" />
 
   <Properties>
     <DisplayName>miu</DisplayName>
