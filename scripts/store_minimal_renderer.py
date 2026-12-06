@@ -137,16 +137,16 @@ def build_and_run_engine_exporter(prefixes: list[str], work_dir: Path) -> dict:
                 f'cl /nologo /bigobj /std:c++20 /EHsc /utf-8 /O2 /I "{inc_dir}" "{cpp_src}" /Fo:"{obj_path}" /Fe:"{exe_path}"\r\n',
                 encoding="utf-8",
             )
-            res = subprocess.run(["cmd.exe", "/c", str(bat_path)], capture_output=True, text=True, timeout=180)
+            res = subprocess.run(["cmd.exe", "/c", str(bat_path)], capture_output=True, text=True, timeout=420)
             if res.returncode != 0:
                 raise RuntimeError(f"MSVC build of export_store_engine.cpp failed:\n{res.stdout}\n{res.stderr}")
         else:
             cxx = shutil.which("g++") or shutil.which("clang++") or "c++"
             res = subprocess.run(
-                [cxx, "-std=c++20", "-O2", f"-I{inc_dir}", str(cpp_src), "-o", str(exe_path)],
+                [cxx, "-std=c++20", "-O1", f"-I{inc_dir}", str(cpp_src), "-o", str(exe_path)],
                 capture_output=True,
                 text=True,
-                timeout=180,
+                timeout=420,
             )
             if res.returncode != 0:
                 raise RuntimeError(f"{cxx} build of export_store_engine.cpp failed:\n{res.stdout}\n{res.stderr}")
