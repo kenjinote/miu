@@ -1,48 +1,5 @@
 # miu — 次世代テキストエディタ
-
-<img src="image/icon-128x128.png" alt="[miu アイコン]" />
-
-先進✨の超高速かつ軽量・最小実装のマルチプラットフォーム対応テキスト＆コードエディタ📄です。カラフルな絵文字🎨や多言語テキストに対応し、巨大ファイルの高速編集から Markdown・LaTeX 数式・Mermaid 図表のリアルタイムプレビューまで軽快に動作します。
-
-<img src="image/screenshot.png" alt="[miu スクリーンショット]" width="474" height="344" />
-
-## 主な特徴 🚩
-
-- 🚀 **ネイティブ実装による圧倒的な高速動作**
-  - Windows（C++17 / Win32 / DirectWrite）、macOS（Cocoa / CoreText）、iOS・iPadOS（UIKit / CoreText）、Android（C++20 NDK / Vulkan + FreeType + HarfBuzz）の各 OS に最適化したネイティブ設計
-- 🗂 **巨大ファイルの高速編集**
-  - メモリマップドファイル等を活用した高速なファイル読み込み・スクロール・一括置換
-- 💻 **65言語カテゴリ（230種類以上の拡張子・設定ファイル）のシンタックスハイライト & Emmet 対応**
-  - C/C++、C#、Objective-C/C++、Rust、Go、Zig、D、Nim、Swift、Kotlin、Java、Groovy/Gradle、Scala、Python、JavaScript/TypeScript、Ruby、PHP、Perl、Lua、Lisp（Common Lisp / Emacs Lisp / Scheme / Racket / Clojure）、OCaml/SML/ReScript、Haskell、Elixir、Erlang、Fortran、COBOL、Pascal/Delphi、Ada、Prolog、Assembly（x86/x64 / ARM64 / RISC-V / MIPS / WebAssembly `.wat`）、Shader（HLSL / GLSL / Metal）、Solidity、Prisma、Nix、Vimscript、HTML、CSS、Markdown、LaTeX、SQL、JSON、YAML、TOML、Shell、PowerShell、Dockerfile 等に対応
-  - HTML / CSS の Emmet 省略記法展開、スマート自動インデント、行コメント切替、対応括弧のハイライトを搭載
-- 📊 **完全オフラインのリアルタイム・ライブプレビュー**
-  - **Markdown**（GFM テーブル・タスクリスト・コードブロック）・**HTML**・**SVG** の即時プレビュー
-  - **LaTeX 数式レンダリング**（インライン `$...$` / `\( ... \)`、ディスプレイ `$$...$$` / `\[ ... \]`）
-  - **全33種類の Mermaid 図表**を外部通信なしで SVG 描画（フローチャート、シーケンス図、クラス図、状態遷移図、ER 図、ガントチャート、マインドマップ、C4 図、タイムライン、Git グラフ、XY チャート、サンキー図、アーキテクチャ図、かんばん、ツリーマップ、ベン図、特性要因図、ウォードリーマップ、スイムレーン、鉄道図、イベントモデリング、決定表、ユースケース図、クネビン図など）
-- 🔎 **多言語・全角文字に完全対応した検索／置換**
-  - UTF-8 マルチバイト文字（日本語・韓国語・中国語・絵文字など）を1文字単位で正確に扱う高速正規表現検索・一括置換（「すべて置換」）、大文字／小文字の区別、単語単位検索
-- ✨ **充実した編集サポート**
-  - マルチカーソル編集、矩形（ボックス）選択、行の折り返し切り替え（Word Wrap）、行番号表示、空白・タブ・全角スペース・改行記号の可視化、無制限の Undo／Redo
-- 🌐 **40種類以上の文字コード自動判別 & 30言語 UI**
-  - Google `compact_enc_det` により UTF-8、UTF-16、Shift_JIS、EUC-JP、ISO-2022-JP、GB18030、Big5、EUC-KR 等の文字コードと改行コード（CRLF / LF / CR）を自動判別・変換保存
-  - 日本語・英語・中国語（簡体字／繁体字）・韓国語・ドイツ語・フランス語・スペイン語など 30 言語の UI 表示に対応
-- 🌙 **ダークモード／ライトモード対応**
-- 🔒 **安心のプライバシー・安全設計**
-  - 広告表示、トラッキング、外部へのデータ送信は一切なし（100% ローカル完結）
-
-## 対応環境 🖥📱
-
-- **Windows**: Windows 11 / Windows 10 (x64 / Win32)
-- **macOS**: macOS 13.0 (Ventura) 以降（Apple Silicon `arm64` / Intel `x86_64` Universal）
-- **iOS / iPadOS**: iOS 16.0 / iPadOS 16.0 以降
-- **Android**: Android 7.0 (API Level 24) 以降（`arm64-v8a` / `armeabi-v7a` / `x86` / `x86_64`、Vulkan 対応端末）
-
-## 開発環境 🛠
-
-- **Windows**: Visual Studio 2026（C++17 / PlatformToolset `v145`）
-- **macOS / iOS / iPadOS**: Xcode 16 以降（Objective-C++ / C++20）
-- **Android**: Android Studio / Android SDK (compileSdk 36) / Android NDK / CMake 3.22.1 / JDK 17 以降（C++20）
-
+miuをフォークしてWindows版をAppContainerでよりセキュアに利用できるようにしたものです。
 ## ビルド手順 🔧
 
 本プロジェクトは文字コード判定に Google `compact_enc_det` を使用しています（ソースコードおよびビルド済みライブラリはリポジトリ内に同梱されています）。
@@ -54,6 +11,28 @@
 ```powershell
 msbuild miu.sln /p:Configuration=Release /p:Platform=x64
 ```
+
+#### partial trust MSIX（x64）
+
+Windows 10 バージョン 2004 以降では、AppContainer で動作する MSIX を作成できます。ファイルを開く・保存する際は Windows のファイルピッカーを使い、選択したファイルへのアクセスを `FutureAccessList` に保持します。最近使ったファイルの履歴は、このパッケージのアプリデータに保存されます。ファイルのドラッグ＆ドロップはAppContainer化での実装が困難なためこの機能は削除されました。
+
+Visual Studio の C++ ビルドツールと Windows SDK、[WinApp CLI](https://github.com/microsoft/WinAppCli) を用意してから、次のようにビルドします。
+
+```powershell
+# 開発用の自己署名証明書を生成する場合
+New-Item -ItemType Directory -Force out | Out-Null
+winapp cert generate --manifest .\package\PartialTrust.appxmanifest --output .\out\miu-test.pfx --export-cer
+.\scripts\build_partial_msix.ps1 -Certificate .\out\miu-test.pfx
+```
+
+出力先は `out\miu-partial-trust-x64.msix` です。これは Microsoft Store 版とは別のパッケージ ID です。自己署名の証明書は開発・検証用で、インストール先で公開証明書を信頼する必要があります。例えば管理者の PowerShell で、生成した `.cer` をコンピューターの「信頼された人」ストアに登録してから、MSIX をインストールできます。
+
+```powershell
+Import-Certificate -FilePath .\out\miu-test.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+Add-AppxPackage .\out\miu-partial-trust-x64.msix
+```
+
+配布時は信頼された証明書で署名し、その Publisher をマニフェストの `Identity.Publisher` と一致させてください。証明書を指定しなければ未署名パッケージが生成されます。`.pfx` には秘密鍵が含まれるため配布しないでください。
 
 <details>
 <summary><code>ced.lib</code> をソースから再ビルドする場合</summary>
