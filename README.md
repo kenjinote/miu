@@ -16,6 +16,8 @@ msbuild miu.sln /p:Configuration=Release /p:Platform=x64
 
 Windows 11 バージョン 24H2 以降では、Win32 App Isolation（`appSilo`）で動作する MSIX を作成できます。ファイルを開く・保存する際は Windows のファイルピッカーを使い、選択したファイルへのアクセスを `FutureAccessList` に保持します。Explorer からのドラッグ＆ドロップでは、Windows が許可したファイルを直接開きます。元のファイルに保存する権限がない場合は保存先を選びます。最近使ったファイルの履歴は、このパッケージのアプリデータに保存されます。
 
+この MSIX は `runFullTrust` を要求せず、対応 OS では AppContainer / Low IL で起動します。appSilo 非対応の OS 向けの旧形式エントリーポイントも Partial Trust の AppContainer に指定しています。
+
 Visual Studio の C++ ビルドツールと Windows SDK、[WinApp CLI](https://github.com/microsoft/WinAppCli) を用意してから、次のようにビルドします。
 
 ```powershell

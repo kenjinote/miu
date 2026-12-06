@@ -12,7 +12,7 @@
   <Identity
     Name="Miu.PartialTrust"
     Publisher="CN=Miu PartialTrust"
-    Version="1.0.58.7" />
+    Version="1.0.58.8" />
 
   <Properties>
     <DisplayName>miu</DisplayName>
@@ -31,7 +31,7 @@
   <Applications>
     <Application Id="App"
       Executable="miu.exe"
-      EntryPoint="Windows.FullTrustApplication"
+      EntryPoint="Windows.PartialTrustApplication"
       uap18:EntryPoint="Isolated.App" uap18:TrustLevel="appContainer" uap18:RuntimeBehavior="appSilo">
       <uap:VisualElements
         DisplayName="miu"
@@ -197,7 +197,5 @@
 	</Application>	  
   </Applications>
 
-  <Capabilities>
-    <rescap:Capability Name="runFullTrust" />
-  </Capabilities>
+  <Capabilities />
 </Package>

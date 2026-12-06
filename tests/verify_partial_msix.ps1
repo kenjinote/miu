@@ -22,20 +22,20 @@ try {
     if ($apps[0].GetAttribute('TrustLevel', $uap18) -ne 'appContainer' -or
         $apps[0].GetAttribute('RuntimeBehavior', $uap18) -ne 'appSilo' -or
         $apps[0].GetAttribute('EntryPoint', $uap18) -ne 'Isolated.App' -or
-        $apps[0].GetAttribute('EntryPoint') -ne 'Windows.FullTrustApplication') {
+        $apps[0].GetAttribute('EntryPoint') -ne 'Windows.PartialTrustApplication') {
         throw 'The packaged application must run in an isolated app silo.'
     }
     $minVersion = [version]$manifest.Package.Dependencies.TargetDeviceFamily.MinVersion
     if ($minVersion -lt [version]'10.0.26100.0') {
         throw 'Win32 app isolation requires Windows 11 build 26100 or later.'
     }
-    if ($manifest.SelectNodes('//*[local-name()="Capability" and @Name="runFullTrust"]').Count -ne 1) {
-        throw 'The fallback full-trust entry point requires runFullTrust.'
+    if ($manifest.SelectNodes('//*[local-name()="Capability" and @Name="runFullTrust"]').Count) {
+        throw 'The package requests runFullTrust.'
     }
     if ($manifest.SelectNodes('//*[local-name()="Capability" and @Name="broadFileSystemAccess"]').Count) {
         throw 'The package requests broad file system access.'
     }
-    Write-Host 'MSIX manifest: appSilo; required fallback capability present; signing key absent.'
+    Write-Host 'MSIX manifest: appSilo with partial-trust fallback; runFullTrust absent; signing key absent.'
 } finally {
     $archive.Dispose()
 }
