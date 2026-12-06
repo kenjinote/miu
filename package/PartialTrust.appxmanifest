@@ -3,15 +3,16 @@
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap18="http://schemas.microsoft.com/appx/manifest/uap/windows10/18"
   xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3" xmlns:uap2="http://schemas.microsoft.com/appx/manifest/uap/windows10/2" xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
-  IgnorableNamespaces="uap uap3 uap10 rescap desktop uap2">
+  IgnorableNamespaces="uap uap3 uap10 uap18 rescap desktop uap2">
 	
   <Identity
     Name="Miu.PartialTrust"
     Publisher="CN=Miu PartialTrust"
-    Version="1.0.58.6" />
+    Version="1.0.58.7" />
 
   <Properties>
     <DisplayName>miu</DisplayName>
@@ -20,7 +21,7 @@
   </Properties>
 
   <Dependencies>
-    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.26100.0" MaxVersionTested="10.0.26300.0" />
   </Dependencies>
 
   <Resources>
@@ -30,7 +31,8 @@
   <Applications>
     <Application Id="App"
       Executable="miu.exe"
-      uap10:RuntimeBehavior="packagedClassicApp" uap10:TrustLevel="appContainer">
+      EntryPoint="Windows.FullTrustApplication"
+      uap18:EntryPoint="Isolated.App" uap18:TrustLevel="appContainer" uap18:RuntimeBehavior="appSilo">
       <uap:VisualElements
         DisplayName="miu"
 		Description="miu text editor"
@@ -196,6 +198,6 @@
   </Applications>
 
   <Capabilities>
-    <rescap:Capability Name="broadFileSystemAccess" />
+    <rescap:Capability Name="runFullTrust" />
   </Capabilities>
 </Package>

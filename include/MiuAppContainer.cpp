@@ -170,7 +170,15 @@ HRESULT openRead(const std::wstring& path, HANDLE& handle) noexcept {
         check_hresult(access->Create(HAO_READ, HSO_SHARE_READ | HSO_SHARE_WRITE | HSO_SHARE_DELETE,
                                      HO_SEQUENTIAL_SCAN, nullptr, &handle));
         return S_OK;
-    } catch (...) { return to_hresult(); }
+    } catch (...) {
+        // Win32 app isolation grants dropped files through its file-system broker.
+        // Those grants can be used by CreateFile even without a StorageFile token.
+        handle = CreateFileW(path.c_str(), GENERIC_READ,
+                             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                             nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+        if (handle != INVALID_HANDLE_VALUE) return S_OK;
+        return to_hresult();
+    }
 }
 
 static fire_and_forget readWriteTimeAsync(std::shared_ptr<MiuFileWatch> state, MiuFileWatch::Ticket ticket,
@@ -193,7 +201,20 @@ static fire_and_forget readWriteTimeAsync(std::shared_ptr<MiuFileWatch> state, M
             PostMessageW(target, completionMessage, 0, 0);
         });
     } catch (...) {
-        state->cancel(ticket);
+        // The silo's file-system broker also grants access to files opened by drop.
+        // Such files need not have a FutureAccessList entry.
+        HANDLE raw = CreateFileW(ticket.path.c_str(), FILE_READ_ATTRIBUTES,
+                                 FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                 nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (raw == INVALID_HANDLE_VALUE) { state->cancel(ticket); co_return; }
+        winrt::handle direct{raw};
+        FILETIME time{};
+        if (GetFileTime(direct.get(), nullptr, nullptr, &time)) {
+            const auto observed = (std::uint64_t(time.dwHighDateTime) << 32) | time.dwLowDateTime;
+            state->complete(std::move(ticket), true, observed, [target, completionMessage] {
+                PostMessageW(target, completionMessage, 0, 0);
+            });
+        } else state->cancel(ticket);
     }
 }
 

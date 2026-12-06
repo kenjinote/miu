@@ -12,9 +12,9 @@ miuをフォークしてWindows版をAppContainerでよりセキュアに利用�
 msbuild miu.sln /p:Configuration=Release /p:Platform=x64
 ```
 
-#### partial trust MSIX（x64）
+#### Win32 App Isolation MSIX（x64）
 
-Windows 10 バージョン 2004 以降では、AppContainer で動作する MSIX を作成できます。ファイルを開く・保存する際は Windows のファイルピッカーを使い、選択したファイルへのアクセスを `FutureAccessList` に保持します。最近使ったファイルの履歴は、このパッケージのアプリデータに保存されます。ファイルのドラッグ＆ドロップはAppContainer化での実装が困難なためこの機能は削除されました。
+Windows 11 バージョン 24H2 以降では、Win32 App Isolation（`appSilo`）で動作する MSIX を作成できます。ファイルを開く・保存する際は Windows のファイルピッカーを使い、選択したファイルへのアクセスを `FutureAccessList` に保持します。Explorer からのドラッグ＆ドロップでは、Windows が許可したファイルを直接開きます。元のファイルに保存する権限がない場合は保存先を選びます。最近使ったファイルの履歴は、このパッケージのアプリデータに保存されます。
 
 Visual Studio の C++ ビルドツールと Windows SDK、[WinApp CLI](https://github.com/microsoft/WinAppCli) を用意してから、次のようにビルドします。
 
