@@ -209,6 +209,7 @@
   <ItemGroup>
     <ClInclude Include="resource.h" />
     <ClInclude Include="include\MiuAppContainer.h" />
+    <ClInclude Include="include\MiuFileWatch.h" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="miu.rc" />

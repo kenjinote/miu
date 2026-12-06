@@ -151,6 +151,29 @@ HRESULT openRead(const std::wstring& path, HANDLE& handle) noexcept {
     } catch (...) { return to_hresult(); }
 }
 
+// Called on a newly created background thread, never on the editor's STA thread.
+// A read-only lookup avoids changing FutureAccessList while a picker is active.
+HRESULT getWriteTimeOnWorker(const std::wstring& path, FILETIME& time) noexcept {
+    time = {};
+    HRESULT init = RoInitialize(RO_INIT_MULTITHREADED);
+    if (FAILED(init)) return init;
+    struct ApartmentGuard { ~ApartmentGuard() { RoUninitialize(); } } apartmentGuard;
+    try {
+        auto token = findToken(path);
+        auto file = token.empty()
+            ? StorageFile::GetFileFromPathAsync(path).get()
+            : StorageApplicationPermissions::FutureAccessList().GetFileAsync(token).get();
+        auto access = file.as<IStorageItemHandleAccess>();
+        HANDLE handle = INVALID_HANDLE_VALUE;
+        check_hresult(access->Create(HAO_READ, HSO_SHARE_READ | HSO_SHARE_WRITE | HSO_SHARE_DELETE,
+                                     HO_SEQUENTIAL_SCAN, nullptr, &handle));
+        BOOL ok = GetFileTime(handle, nullptr, nullptr, &time);
+        DWORD error = ok ? ERROR_SUCCESS : GetLastError();
+        CloseHandle(handle);
+        return ok ? S_OK : HRESULT_FROM_WIN32(error);
+    } catch (...) { return to_hresult(); }
+}
+
 HRESULT commitFile(const std::wstring& path, const std::wstring& stagedPath) noexcept {
     try {
         ensureApartment();
