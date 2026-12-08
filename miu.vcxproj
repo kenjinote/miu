@@ -198,6 +198,9 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Source.cpp" />
+    <ClCompile Include="include\MiuAppContainer.cpp">
+      <LanguageStandard>stdcpp20</LanguageStandard>
+    </ClCompile>
     <ClCompile Include="include\compact_enc_det\compact_enc_det.cc" />
     <ClCompile Include="include\compact_enc_det\compact_enc_det_hint_code.cc" />
     <ClCompile Include="include\util\encodings\encodings.cc" />
@@ -205,6 +208,8 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="resource.h" />
+    <ClInclude Include="include\MiuAppContainer.h" />
+    <ClInclude Include="include\MiuFileWatch.h" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="miu.rc" />

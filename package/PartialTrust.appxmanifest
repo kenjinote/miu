@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap18="http://schemas.microsoft.com/appx/manifest/uap/windows10/18"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3" xmlns:uap2="http://schemas.microsoft.com/appx/manifest/uap/windows10/2" xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  IgnorableNamespaces="uap uap3 uap10 uap18 rescap desktop uap2">
+	
+  <Identity
+    Name="Miu.PartialTrust"
+    Publisher="CN=Miu PartialTrust"
+    Version="1.0.58.8" />
+
+  <Properties>
+    <DisplayName>miu</DisplayName>
+    <PublisherDisplayName>Kenji</PublisherDisplayName>
+    <Logo>Images\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.26100.0" MaxVersionTested="10.0.26300.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="ja-JP"/>
+  </Resources>
+
+  <Applications>
+    <Application Id="App"
+      Executable="miu.exe"
+      EntryPoint="Windows.PartialTrustApplication"
+      uap18:EntryPoint="Isolated.App" uap18:TrustLevel="appContainer" uap18:RuntimeBehavior="appSilo">
+      <uap:VisualElements
+        DisplayName="miu"
+		Description="miu text editor"
+        BackgroundColor="transparent"
+        Square150x150Logo="Images\Square150x150Logo.png"
+        Square44x44Logo="Images\Square44x44Logo.png">
+      </uap:VisualElements>
+
+		<Extensions>
+			<uap:Extension Category="windows.fileTypeAssociation">
+				<uap3:FileTypeAssociation Name="textfiles">
+						<uap2:SupportedVerbs>
+							<uap3:Verb Id="OpenWithMiu">Open with miu</uap3:Verb>
+						</uap2:SupportedVerbs>
+					<uap:SupportedFileTypes>
+						<uap:FileType>.txt</uap:FileType>
+						<uap:FileType>.log</uap:FileType>
+						<uap:FileType>.md</uap:FileType>
+						<uap:FileType>.markdown</uap:FileType>
+						<uap:FileType>.mdx</uap:FileType>
+						<uap:FileType>.mmd</uap:FileType>
+						<uap:FileType>.mermaid</uap:FileType>
+						<uap:FileType>.ini</uap:FileType>
+						<uap:FileType>.inf</uap:FileType>
+						<uap:FileType>.cfg</uap:FileType>
+						<uap:FileType>.conf</uap:FileType>
+						<uap:FileType>.env</uap:FileType>
+						<uap:FileType>.toml</uap:FileType>
+						<uap:FileType>.yaml</uap:FileType>
+						<uap:FileType>.yml</uap:FileType>
+						<uap:FileType>.json</uap:FileType>
+						<uap:FileType>.jsonc</uap:FileType>
+						<uap:FileType>.xml</uap:FileType>
+						<uap:FileType>.svg</uap:FileType>
+						<uap:FileType>.xsl</uap:FileType>
+						<uap:FileType>.xslt</uap:FileType>
+						<uap:FileType>.xsd</uap:FileType>
+						<uap:FileType>.csv</uap:FileType>
+						<uap:FileType>.tsv</uap:FileType>
+						<uap:FileType>.c</uap:FileType>
+						<uap:FileType>.cpp</uap:FileType>
+						<uap:FileType>.cc</uap:FileType>
+						<uap:FileType>.cxx</uap:FileType>
+						<uap:FileType>.h</uap:FileType>
+						<uap:FileType>.hpp</uap:FileType>
+						<uap:FileType>.hxx</uap:FileType>
+						<uap:FileType>.cs</uap:FileType>
+						<uap:FileType>.java</uap:FileType>
+						<uap:FileType>.kt</uap:FileType>
+						<uap:FileType>.kts</uap:FileType>
+						<uap:FileType>.swift</uap:FileType>
+						<uap:FileType>.js</uap:FileType>
+						<uap:FileType>.jsx</uap:FileType>
+						<uap:FileType>.ts</uap:FileType>
+						<uap:FileType>.tsx</uap:FileType>
+						<uap:FileType>.mjs</uap:FileType>
+						<uap:FileType>.cjs</uap:FileType>
+						<uap:FileType>.py</uap:FileType>
+						<uap:FileType>.rb</uap:FileType>
+						<uap:FileType>.go</uap:FileType>
+						<uap:FileType>.rs</uap:FileType>
+						<uap:FileType>.php</uap:FileType>
+						<uap:FileType>.html</uap:FileType>
+						<uap:FileType>.htm</uap:FileType>
+						<uap:FileType>.xhtml</uap:FileType>
+						<uap:FileType>.shtml</uap:FileType>
+						<uap:FileType>.vue</uap:FileType>
+						<uap:FileType>.svelte</uap:FileType>
+						<uap:FileType>.astro</uap:FileType>
+						<uap:FileType>.css</uap:FileType>
+						<uap:FileType>.scss</uap:FileType>
+						<uap:FileType>.sass</uap:FileType>
+						<uap:FileType>.less</uap:FileType>
+						<uap:FileType>.styl</uap:FileType>
+						<uap:FileType>.sql</uap:FileType>
+						<uap:FileType>.sh</uap:FileType>
+						<uap:FileType>.bash</uap:FileType>
+						<uap:FileType>.zsh</uap:FileType>
+						<uap:FileType>.ps1</uap:FileType>
+						<uap:FileType>.lua</uap:FileType>
+						<uap:FileType>.tex</uap:FileType>
+						<uap:FileType>.latex</uap:FileType>
+						<uap:FileType>.dart</uap:FileType>
+						<uap:FileType>.r</uap:FileType>
+						<uap:FileType>.zig</uap:FileType>
+						<uap:FileType>.scala</uap:FileType>
+						<uap:FileType>.sc</uap:FileType>
+						<uap:FileType>.pl</uap:FileType>
+						<uap:FileType>.pm</uap:FileType>
+						<uap:FileType>.vb</uap:FileType>
+						<uap:FileType>.fs</uap:FileType>
+						<uap:FileType>.fsi</uap:FileType>
+						<uap:FileType>.fsx</uap:FileType>
+						<uap:FileType>.jl</uap:FileType>
+						<uap:FileType>.hs</uap:FileType>
+						<uap:FileType>.lhs</uap:FileType>
+						<uap:FileType>.ex</uap:FileType>
+						<uap:FileType>.exs</uap:FileType>
+						<uap:FileType>.dockerfile</uap:FileType>
+						<uap:FileType>.tf</uap:FileType>
+						<uap:FileType>.tfvars</uap:FileType>
+						<uap:FileType>.hcl</uap:FileType>
+						<uap:FileType>.graphql</uap:FileType>
+						<uap:FileType>.gql</uap:FileType>
+						<uap:FileType>.proto</uap:FileType>
+						<uap:FileType>.cmake</uap:FileType>
+						<uap:FileType>.mk</uap:FileType>
+						<uap:FileType>.mak</uap:FileType>
+						<uap:FileType>.hlsl</uap:FileType>
+						<uap:FileType>.fx</uap:FileType>
+						<uap:FileType>.glsl</uap:FileType>
+						<uap:FileType>.vert</uap:FileType>
+						<uap:FileType>.frag</uap:FileType>
+						<uap:FileType>.comp</uap:FileType>
+						<uap:FileType>.geom</uap:FileType>
+						<uap:FileType>.tesc</uap:FileType>
+						<uap:FileType>.tese</uap:FileType>
+						<uap:FileType>.wgsl</uap:FileType>
+						<uap:FileType>.asm</uap:FileType>
+						<uap:FileType>.s</uap:FileType>
+						<uap:FileType>.inc</uap:FileType>
+						<uap:FileType>.v</uap:FileType>
+						<uap:FileType>.sv</uap:FileType>
+						<uap:FileType>.svh</uap:FileType>
+						<uap:FileType>.vh</uap:FileType>
+						<uap:FileType>.vhd</uap:FileType>
+						<uap:FileType>.vhdl</uap:FileType>
+						<uap:FileType>.hh</uap:FileType>
+						<uap:FileType>.inl</uap:FileType>
+						<uap:FileType>.ipp</uap:FileType>
+						<uap:FileType>.tpp</uap:FileType>
+						<uap:FileType>.rc</uap:FileType>
+						<uap:FileType>.ino</uap:FileType>
+						<uap:FileType>.cu</uap:FileType>
+						<uap:FileType>.cuh</uap:FileType>
+						<uap:FileType>.vcxproj</uap:FileType>
+						<uap:FileType>.csproj</uap:FileType>
+						<uap:FileType>.fsproj</uap:FileType>
+						<uap:FileType>.vbproj</uap:FileType>
+						<uap:FileType>.props</uap:FileType>
+						<uap:FileType>.targets</uap:FileType>
+						<uap:FileType>.wapproj</uap:FileType>
+						<uap:FileType>.appxmanifest</uap:FileType>
+						<uap:FileType>.resw</uap:FileType>
+						<uap:FileType>.resx</uap:FileType>
+						<uap:FileType>.plist</uap:FileType>
+						<uap:FileType>.xaml</uap:FileType>
+						<uap:FileType>.nuspec</uap:FileType>
+						<uap:FileType>.config</uap:FileType>
+						<uap:FileType>.manifest</uap:FileType>
+						<uap:FileType>.pyw</uap:FileType>
+						<uap:FileType>.pyi</uap:FileType>
+						<uap:FileType>.psm1</uap:FileType>
+						<uap:FileType>.psd1</uap:FileType>
+						<uap:FileType>.diff</uap:FileType>
+						<uap:FileType>.patch</uap:FileType>
+					</uap:SupportedFileTypes>
+				</uap3:FileTypeAssociation>
+			</uap:Extension>
+		</Extensions>
+
+	</Application>	  
+  </Applications>
+
+  <Capabilities />
+</Package>
