@@ -1254,15 +1254,100 @@ AUTOFIT_AND_MEASURE_JS = """
 """
 
 
-def _render_worker_chunk(
-    browser_exe: str,
+def _run_creative_tab_worker(
+    ws_url: str,
     chunk: list[tuple[str, str, Path, str, int, int, int]],
     work_dir: Path,
-    worker_idx: int,
 ) -> list[tuple[str, str, Path, dict]]:
+    results = []
+    cdp = smr.SimpleCDP(ws_url)
+    try:
+        cdp.call("Page.enable")
+        last_metrics = None
+        for prefix, kind, out_p, html, vw, vh, dpr in chunk:
+            html_path = work_dir / f"{kind}_{prefix}.html"
+            html_path.write_text(html, encoding="utf-8")
+            cur_metrics = (vw, vh, dpr)
+            if cur_metrics != last_metrics:
+                cdp.call(
+                    "Emulation.setDeviceMetricsOverride",
+                    {"width": vw, "height": vh, "deviceScaleFactor": dpr, "mobile": False},
+                )
+                last_metrics = cur_metrics
+
+            cdp.call("Page.navigate", {"url": html_path.as_uri()})
+            for _ in range(80):
+                try:
+                    ev = cdp.call(
+                        "Runtime.evaluate",
+                        {
+                            "expression": "document.readyState === 'complete' ? document.fonts.ready.then(() => true) : false",
+                            "awaitPromise": True,
+                            "returnByValue": True,
+                        },
+                    )
+                    if ev.get("result", {}).get("value") is True:
+                        break
+                except RuntimeError:
+                    pass
+                time.sleep(0.03)
+
+            fit_ev = cdp.call(
+                "Runtime.evaluate",
+                {"expression": AUTOFIT_AND_MEASURE_JS, "returnByValue": True},
+            )
+            bbox = fit_ev.get("result", {}).get("value") or {}
+            time.sleep(0.04)
+
+            if kind == "header":
+                assert bbox.get("left", 0) >= 548.0 and bbox.get("right", 9999) <= 1372.0, f"[{prefix}/header] X safe area violation: {bbox}"
+                assert bbox.get("top", 0) >= 246.0 and bbox.get("bottom", 9999) <= 577.5, f"[{prefix}/header] Y safe area violation: {bbox}"
+            else:
+                assert bbox.get("left", 0) >= 417.5 and bbox.get("right", 9999) <= 1502.5, f"[{prefix}/search] X safe area violation: {bbox}"
+                assert bbox.get("top", 0) >= 382.0 and bbox.get("bottom", 9999) <= 898.0, f"[{prefix}/search] Y safe area violation: {bbox}"
+
+            shot = cdp.call(
+                "Page.captureScreenshot",
+                {
+                    "format": "png",
+                    "captureBeyondViewport": False,
+                    "clip": {"x": 0, "y": 0, "width": vw, "height": vh, "scale": 1},
+                },
+            )
+            png_bytes = base64.b64decode(shot["data"])
+            out_p.parent.mkdir(parents=True, exist_ok=True)
+            exp = (vw * dpr, vh * dpr)
+            with Image.open(io.BytesIO(png_bytes)) as im:
+                assert im.size == exp, f"{out_p.name}: got {im.size}, expected {exp}"
+                rgb = im.convert("RGB")
+                rgb.save(out_p, format="PNG")
+            with Image.open(out_p) as vim:
+                assert vim.mode == "RGB" and vim.size == exp
+            results.append((prefix, kind, out_p, bbox))
+    finally:
+        cdp.close()
+    return results
+
+
+def render_creative_batch(prefixes: list[str], out_dir: Path, workers: int = 4) -> dict[tuple[str, str], Path]:
+    """Render Proposal A 4K Header (3840x1646) and Search (3840x2560) RGB PNGs using a single browser + multi-tab CDP."""
+    icon_uri = get_miu_clear_icon_uri()
+    browser_exe = smr.find_headless_browser()
+    work_dir = Path(tempfile.gettempdir()) / f"miu_creative_batch_{os.getpid()}"
+    work_dir.mkdir(parents=True, exist_ok=True)
+
+    jobs: list[tuple[str, str, Path, str, int, int, int]] = []
+    for pfx in prefixes:
+        h_html, h_vw, h_vh, h_dpr = build_prop_a_header_html(pfx, icon_uri)
+        s_html, s_vw, s_vh, s_dpr = build_prop_a_search_html(pfx, icon_uri)
+        jobs.append((pfx, "header", out_dir / f"header_{pfx}_3840x1646.png", h_html, h_vw, h_vh, h_dpr))
+        jobs.append((pfx, "search", out_dir / f"search_{pfx}_3840x2560.png", s_html, s_vw, s_vh, s_dpr))
+
     port = smr._find_free_port()
-    profile_dir = work_dir / f"profile_creative_{worker_idx}_{port}"
+    profile_dir = work_dir / f"browser_profile_{port}"
     profile_dir.mkdir(parents=True, exist_ok=True)
+    err_log_path = work_dir / f"browser_stderr_{port}.log"
+
     cmd = [
         browser_exe,
         "--headless=new",
@@ -1279,121 +1364,62 @@ def _render_worker_chunk(
     if os.name != "nt":
         cmd.extend(["--no-sandbox", "--disable-setuid-sandbox"])
     cmd.append("about:blank")
-    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    results = []
+
+    err_f = open(err_log_path, "wb")
+    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=err_f)
+    rendered: dict[tuple[str, str], Path] = {}
     try:
-        ws_url = None
-        for _ in range(50):
+        root_ws = None
+        for _ in range(100):
             time.sleep(0.15)
             try:
                 raw = urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=2).read()
                 for p in json.loads(raw.decode("utf-8")):
                     if p.get("type") == "page" and p.get("webSocketDebuggerUrl"):
-                        ws_url = p["webSocketDebuggerUrl"]
+                        root_ws = p["webSocketDebuggerUrl"]
                         break
-                if ws_url:
+                if root_ws:
                     break
             except Exception:
-                pass
-        if not ws_url:
-            raise RuntimeError("Could not connect to headless browser")
+                if proc.poll() is not None:
+                    break
+        if not root_ws:
+            err_f.flush()
+            stderr_txt = err_log_path.read_text(encoding="utf-8", errors="replace")[-1200:]
+            raise RuntimeError(
+                f"Failed to connect to headless browser ({browser_exe}) on port {port} "
+                f"(exit={proc.poll()}): {stderr_txt}"
+            )
 
-        cdp = smr.SimpleCDP(ws_url)
-        try:
-            cdp.call("Page.enable")
-            for prefix, kind, out_p, html, vw, vh, dpr in chunk:
-                html_path = work_dir / f"{kind}_{prefix}.html"
-                html_path.write_text(html, encoding="utf-8")
-                cdp.call(
-                    "Emulation.setDeviceMetricsOverride",
-                    {"width": vw, "height": vh, "deviceScaleFactor": dpr, "mobile": False},
-                )
-                cdp.call("Page.navigate", {"url": html_path.as_uri()})
-                for _ in range(60):
-                    ev = cdp.call(
-                        "Runtime.evaluate",
-                        {
-                            "expression": "document.readyState === 'complete' ? document.fonts.ready.then(() => true) : false",
-                            "awaitPromise": True,
-                            "returnByValue": True,
-                        },
-                    )
-                    if ev.get("result", {}).get("value") is True:
-                        break
-                    time.sleep(0.03)
+        n_workers = max(1, min(workers, len(jobs)))
+        worker_ws_urls = [root_ws]
+        if n_workers > 1:
+            ctrl = smr.SimpleCDP(root_ws)
+            try:
+                for _ in range(n_workers - 1):
+                    res = ctrl.call("Target.createTarget", {"url": "about:blank"})
+                    tid = res["targetId"]
+                    worker_ws_urls.append(f"ws://127.0.0.1:{port}/devtools/page/{tid}")
+            finally:
+                ctrl.close()
 
-                fit_ev = cdp.call(
-                    "Runtime.evaluate",
-                    {"expression": AUTOFIT_AND_MEASURE_JS, "returnByValue": True},
-                )
-                bbox = fit_ev.get("result", {}).get("value") or {}
-                time.sleep(0.04)
-
-                # Verify Safe Area mathematically in CSS coordinates!
-                if kind == "header":
-                    # Safe area: x in [548.5, 1371.5], y in [246.5, 577.0]
-                    assert bbox.get("left", 0) >= 548.0 and bbox.get("right", 9999) <= 1372.0, f"[{prefix}/header] X safe area violation: {bbox}"
-                    assert bbox.get("top", 0) >= 246.0 and bbox.get("bottom", 9999) <= 577.5, f"[{prefix}/header] Y safe area violation: {bbox}"
-                else:
-                    # Safe area: x in [418.0, 1502.0], y in [382.5, 897.5]
-                    assert bbox.get("left", 0) >= 417.5 and bbox.get("right", 9999) <= 1502.5, f"[{prefix}/search] X safe area violation: {bbox}"
-                    assert bbox.get("top", 0) >= 382.0 and bbox.get("bottom", 9999) <= 898.0, f"[{prefix}/search] Y safe area violation: {bbox}"
-
-                shot = cdp.call(
-                    "Page.captureScreenshot",
-                    {
-                        "format": "png",
-                        "captureBeyondViewport": False,
-                        "clip": {"x": 0, "y": 0, "width": vw, "height": vh, "scale": 1},
-                    },
-                )
-                png_bytes = base64.b64decode(shot["data"])
-                out_p.parent.mkdir(parents=True, exist_ok=True)
-                exp = (vw * dpr, vh * dpr)
-                with Image.open(io.BytesIO(png_bytes)) as im:
-                    assert im.size == exp, f"{out_p.name}: got {im.size}, expected {exp}"
-                    rgb = im.convert("RGB")
-                    rgb.save(out_p, format="PNG")
-                with Image.open(out_p) as vim:
-                    assert vim.mode == "RGB" and vim.size == exp
-                results.append((prefix, kind, out_p, bbox))
-        finally:
-            cdp.close()
+        chunks = [jobs[i::n_workers] for i in range(n_workers)]
+        with ThreadPoolExecutor(max_workers=n_workers) as pool:
+            futs = [
+                pool.submit(_run_creative_tab_worker, worker_ws_urls[idx], ch, work_dir)
+                for idx, ch in enumerate(chunks)
+                if ch
+            ]
+            for f in as_completed(futs):
+                for pfx, kind, out_p, _bbox in f.result():
+                    rendered[(pfx, kind)] = out_p
     finally:
         proc.terminate()
         try:
             proc.wait(timeout=3)
         except Exception:
             proc.kill()
-    return results
-
-
-def render_creative_batch(prefixes: list[str], out_dir: Path, workers: int = 4) -> dict[tuple[str, str], Path]:
-    """Render Proposal A 4K Header (3840x1646) and Search (3840x2560) RGB PNGs for all requested prefixes."""
-    icon_uri = get_miu_clear_icon_uri()
-    browser_exe = smr.find_headless_browser()
-    work_dir = Path(tempfile.gettempdir()) / f"miu_creative_batch_{os.getpid()}"
-    work_dir.mkdir(parents=True, exist_ok=True)
-
-    jobs: list[tuple[str, str, Path, str, int, int, int]] = []
-    for pfx in prefixes:
-        h_html, h_vw, h_vh, h_dpr = build_prop_a_header_html(pfx, icon_uri)
-        s_html, s_vw, s_vh, s_dpr = build_prop_a_search_html(pfx, icon_uri)
-        jobs.append((pfx, "header", out_dir / f"header_{pfx}_3840x1646.png", h_html, h_vw, h_vh, h_dpr))
-        jobs.append((pfx, "search", out_dir / f"search_{pfx}_3840x2560.png", s_html, s_vw, s_vh, s_dpr))
-
-    n_workers = max(1, min(workers, len(jobs)))
-    chunks = [jobs[i::n_workers] for i in range(n_workers)]
-    rendered: dict[tuple[str, str], Path] = {}
-    with ThreadPoolExecutor(max_workers=n_workers) as pool:
-        futs = [
-            pool.submit(_render_worker_chunk, browser_exe, ch, work_dir, idx)
-            for idx, ch in enumerate(chunks)
-            if ch
-        ]
-        for f in as_completed(futs):
-            for pfx, kind, out_p, _bbox in f.result():
-                rendered[(pfx, kind)] = out_p
+        err_f.close()
     return rendered
 
 
