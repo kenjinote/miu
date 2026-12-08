@@ -1272,9 +1272,13 @@ def _render_worker_chunk(
         "--disable-gpu",
         "--hide-scrollbars",
         "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-dev-shm-usage",
         "--allow-file-access-from-files",
-        "about:blank",
     ]
+    if os.name != "nt":
+        cmd.extend(["--no-sandbox", "--disable-setuid-sandbox"])
+    cmd.append("about:blank")
     proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     results = []
     try:
@@ -1442,8 +1446,18 @@ def inspect_asset_library_ref_data() -> dict:
         print(f"[RefData] Note: GET /appAssetLibraryRefData returned HTTP {r.status_code}: {r.text[:240]}")
         return {}
     body = r.json()
-    raw_txt = json.dumps(body, ensure_ascii=False)
-    print(f"[RefData] Loaded appAssetLibraryRefData ({len(raw_txt)} chars): {raw_txt[:1200]}")
+    data_list = body.get("data") or []
+    if data_list and isinstance(data_list, list):
+        attrs = data_list[0].get("attributes") or {}
+        print(f"[RefData] Top-level attribute keys: {sorted(attrs.keys())}")
+        for feat in attrs.get("features") or []:
+            if feat.get("featureId") == "APP_STORE_VERSIONS":
+                for pol in feat.get("placementPolicies") or []:
+                    print(f"[RefData] APP_STORE_VERSIONS policy: {json.dumps(pol, ensure_ascii=False)}")
+        for k, v in attrs.items():
+            if k != "features":
+                s = json.dumps(v, ensure_ascii=False)
+                print(f"[RefData] attrs[{k!r}] ({len(s)} chars): {s[:900]}")
     return body
 
 
@@ -1668,11 +1682,18 @@ def sync_single_placement(
     return False, f"[{locale}/{placement_type}] Placement failed: {last_err}"
 
 
-def _derive_candidates_from_ref_data(ref_data: dict) -> tuple[list[str | None], dict[str, list[str | None]]]:
-    """Inspect /v1/appAssetLibraryRefData (if available) to rank category and placementGroup candidates."""
+def _derive_candidates_from_ref_data(
+    ref_data: dict,
+) -> tuple[list[str | None], str, str, dict[str, list[str | None]]]:
+    """
+    Inspect /v1/appAssetLibraryRefData to extract exact:
+      - category candidates
+      - header_placement_type & search_placement_type
+      - exact groupIds (placementGroup) per placementType under APP_STORE_VERSIONS
+    """
     raw = json.dumps(ref_data) if ref_data else ""
     cats: list[str | None] = []
-    for c in re.findall(r'"category"\s*:\s*"([A-Z0-9_]+)"', raw):
+    for c in re.findall(r'"category(?:Id)?"\s*:\s*"([A-Z0-9_]+)"', raw):
         if c not in cats:
             cats.append(c)
     for c in ("CREATIVE_ASSETS", "APP_SCREENSHOTS_AND_PREVIEWS", "MARKETING_ASSETS", "PRODUCT_PAGE_ASSETS"):
@@ -1682,19 +1703,43 @@ def _derive_candidates_from_ref_data(ref_data: dict) -> tuple[list[str | None], 
         if c not in cats:
             cats.append(c)
 
-    pg_by_type: dict[str, list[str | None]] = {
-        "PRODUCT_PAGE_HEADER_ASSET": [],
-        "APP_STORE_SEARCH_RESULTS_ASSET": [],
-    }
-    found_groups = re.findall(r'"placementGroup"\s*:\s*"([A-Z0-9_]+)"', raw)
-    found_groups += re.findall(r'"([A-Z0-9_]*PROFILE[A-Z0-9_]*|DEFAULT_GROUP|UNIVERSAL|HEADER|SEARCH_RESULTS)"', raw)
-    for pt in pg_by_type:
-        cands: list[str | None] = [None, "DEFAULT_PROFILE"]
-        for g in found_groups:
-            if g not in cands:
-                cands.append(g)
+    hdr_pt = "PRODUCT_PAGE_HEADER_ASSET"
+    srch_pt = "APP_STORE_SEARCH_RESULTS_ASSET"
+    policy_groups: dict[str, list[str | None]] = {}
+
+    data_list = (ref_data or {}).get("data") or []
+    if data_list and isinstance(data_list, list):
+        attrs = data_list[0].get("attributes") or {}
+        for feat in attrs.get("features") or []:
+            if feat.get("featureId") != "APP_STORE_VERSIONS":
+                continue
+            for pol in feat.get("placementPolicies") or []:
+                pt = pol.get("placementType") or ""
+                if not pt:
+                    continue
+                gids: list[str | None] = []
+                for gl in pol.get("groupLimits") or []:
+                    for gid in gl.get("groupIds") or []:
+                        if gid not in gids:
+                            gids.append(gid)
+                if not gids:
+                    gids.append(None)
+                policy_groups[pt] = gids
+                if "HEADER" in pt and "IMESSAGE" not in pt:
+                    hdr_pt = pt
+                elif "SEARCH" in pt and "IMESSAGE" not in pt:
+                    srch_pt = pt
+
+    pg_by_type: dict[str, list[str | None]] = {}
+    for pt in (hdr_pt, srch_pt):
+        cands: list[str | None] = list(policy_groups.get(pt, []))
+        for fallback in (None, "DEFAULT_PROFILE"):
+            if fallback not in cands:
+                cands.append(fallback)
         pg_by_type[pt] = cands
-    return cats, pg_by_type
+
+    print(f"[RefData] Resolved header_pt={hdr_pt!r} groups={pg_by_type[hdr_pt]}, search_pt={srch_pt!r} groups={pg_by_type[srch_pt]}, categories={cats}")
+    return cats, hdr_pt, srch_pt, pg_by_type
 
 
 def main():
@@ -1727,7 +1772,7 @@ def main():
     lib_id = get_app_asset_library_id(app_id)
     print(f"Found App Asset Library ID: {lib_id}")
     ref_data = inspect_asset_library_ref_data()
-    preferred_categories, pg_by_type = _derive_candidates_from_ref_data(ref_data)
+    preferred_categories, hdr_pt, srch_pt, pg_by_type = _derive_candidates_from_ref_data(ref_data)
 
     for plat, version_id, version_str, init_state in targets:
         print(f"\n================ {plat} v{version_str} (ID: {version_id}, state: {init_state}) ================")
@@ -1793,7 +1838,7 @@ def main():
         probe_loc_id = existing_locs[probe_locale]
         probe_pfx = ass.ASC_LOCALE_TO_PREFIX.get(probe_locale, "en")
         probe_existing = get_localization_placements(probe_loc_id)
-        for pt, kind in (("PRODUCT_PAGE_HEADER_ASSET", "header"), ("APP_STORE_SEARCH_RESULTS_ASSET", "search")):
+        for pt, kind in ((hdr_pt, "header"), (srch_pt, "search")):
             ok_p, msg_p = sync_single_placement(
                 probe_loc_id, probe_locale, pt, image_ids[(probe_pfx, kind)], probe_existing, pg_by_type[pt]
             )
@@ -1815,7 +1860,7 @@ def main():
             pfx = ass.ASC_LOCALE_TO_PREFIX.get(loc_code, "en")
             cur_pls = get_localization_placements(lid)
             res = []
-            for pt, kind in (("PRODUCT_PAGE_HEADER_ASSET", "header"), ("APP_STORE_SEARCH_RESULTS_ASSET", "search")):
+            for pt, kind in ((hdr_pt, "header"), (srch_pt, "search")):
                 ok_i, msg_i = sync_single_placement(
                     lid, loc_code, pt, image_ids[(pfx, kind)], cur_pls, list(pg_by_type[pt])
                 )
@@ -1847,9 +1892,9 @@ def main():
             for fut in as_completed(v_map):
                 pls = fut.result()
                 pts = {(p.get("attributes") or {}).get("placementType") for p in pls}
-                if "PRODUCT_PAGE_HEADER_ASSET" in pts:
+                if hdr_pt in pts:
                     verified_hdr += 1
-                if "APP_STORE_SEARCH_RESULTS_ASSET" in pts:
+                if srch_pt in pts:
                     verified_srch += 1
         print(
             f"[{plat}] [VERIFIED] Header: {verified_hdr}/{len(existing_locs)} locales, "
