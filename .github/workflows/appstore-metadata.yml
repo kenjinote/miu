@@ -23,6 +23,14 @@ on:
         description: "Force-replace all existing App Store screenshots"
         required: false
         default: "false"
+      sync_creative_assets:
+        description: "Also render and sync Header & Search Results creative assets"
+        required: false
+        default: "false"
+      creative_assets_only:
+        description: "Only render and sync Header & Search Results creative assets"
+        required: false
+        default: "false"
       submit_for_review:
         description: "Attach build and submit for App Store Review"
         required: false
@@ -42,13 +50,15 @@ jobs:
       SYNC_SCREENSHOTS: ${{ github.event.inputs.sync_screenshots }}
       SCREENSHOTS_ONLY: ${{ github.event.inputs.screenshots_only }}
       FORCE_CLEAN_SCREENSHOTS: ${{ github.event.inputs.force_clean_screenshots }}
+      SYNC_CREATIVE_ASSETS: ${{ github.event.inputs.sync_creative_assets }}
+      CREATIVE_ASSETS_ONLY: ${{ github.event.inputs.creative_assets_only }}
       SUBMIT_FOR_REVIEW: ${{ github.event.inputs.submit_for_review }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Install multi-script Noto fonts & C++20 toolchain for Retina Screenshot Renderer
-        if: env.HAS_ASC_SECRETS == 'true' && (env.SYNC_SCREENSHOTS == 'true' || env.SCREENSHOTS_ONLY == 'true')
+        if: env.HAS_ASC_SECRETS == 'true' && (env.SYNC_SCREENSHOTS == 'true' || env.SCREENSHOTS_ONLY == 'true' || env.SYNC_CREATIVE_ASSETS == 'true' || env.CREATIVE_ASSETS_ONLY == 'true')
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -87,7 +97,7 @@ jobs:
         run: |
           set -euo pipefail
           PLAT="${TARGET_PLATFORM:-all}"
-          if [ "${SCREENSHOTS_ONLY:-false}" != "true" ]; then
+          if [ "${SCREENSHOTS_ONLY:-false}" != "true" ] && [ "${CREATIVE_ASSETS_ONLY:-false}" != "true" ]; then
             if [ "$PLAT" = "macos" ]; then
               VER_ARG="${TARGET_VERSION:-1.0.56}"
               if [ "${SUBMIT_FOR_REVIEW:-false}" = "true" ]; then
@@ -118,10 +128,18 @@ jobs:
             python3 scripts/appstore_screenshots_sync.py "${EXTRA_ARGS[@]}"
           fi
 
+          if [ "${SYNC_CREATIVE_ASSETS:-false}" = "true" ] || [ "${CREATIVE_ASSETS_ONLY:-false}" = "true" ]; then
+            CPLAT="$PLAT"
+            if [ "$CPLAT" = "all" ]; then
+              CPLAT="ios"
+            fi
+            python3 scripts/appstore_creative_assets_sync.py --platform "$CPLAT" --out-dir "$RUNNER_TEMP/asc_creative"
+          fi
+
       - name: Cleanup temporary files
         if: always()
         run: |
           if [ -n "${RUNNER_TEMP:-}" ]; then
-            rm -rf "$RUNNER_TEMP/asc_screenshots" "$RUNNER_TEMP/asc_private_keys"
+            rm -rf "$RUNNER_TEMP/asc_screenshots" "$RUNNER_TEMP/asc_creative" "$RUNNER_TEMP/asc_private_keys"
           fi
           rm -f "$HOME/.appstoreconnect/private_keys"/AuthKey_*.p8 2>/dev/null || true
