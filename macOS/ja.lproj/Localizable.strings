@@ -75,6 +75,9 @@
 // Command palette
 "Command Palette" = "コマンドパレット";
 "Search commands…  :line" = "コマンドを検索…  :行番号";
+"Search commands…  :line  @symbol  lang:mode" = "コマンドを検索…  :行番号  @シンボル  lang:言語";
 "No matching commands" = "該当するコマンドはありません";
+"No matching languages" = "該当する言語モードはありません";
+"No headings or symbols found" = "見出し・シンボルが見つかりません";
 "Enter a positive line number" = "1以上の行番号を入力してください";
 "Symbol search is not available yet" = "シンボル検索はまだ利用できません";

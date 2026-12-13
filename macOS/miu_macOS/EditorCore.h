@@ -178,7 +178,14 @@ struct FileViewState {
 struct Editor {
     MiuCore::CommandPalette commandPalette;
     std::function<bool(MiuCore::CommandId)> cbPaletteAction;
+    bool paletteSymbolsLoaded = false;
+    unsigned palettePlatformFlags = MiuCore::NeedsDesktopWindow | MiuCore::NeedsDesktopFileManager;
+    int themeModeOverride = 0; // 0 = System, 1 = Light, 2 = Dark
+    bool isFullScreen = false;
     void prepareCommandPalette();
+    void ensurePaletteSymbolsLoaded();
+    void setLanguageMode(const std::string& ext, const std::string& displayName = "");
+    bool reopenCurrentFileWithEncoding(MiuEncoding targetEnc, uint32_t targetCodePage);
     bool executePaletteCommand(MiuCore::CommandId id, int targetLine = 0);
     PieceTable pt;
     UndoManager undo;
@@ -217,6 +224,8 @@ struct Editor {
     };
     std::shared_ptr<ToastTimerState> toastTimerState = std::make_shared<ToastTimerState>();
 
+    float defaultFontSize = 14.0f;
+    float uiScaleFactor = 1.0f;
     float currentFontSize = 14.0f;
     float lineHeight = 18.0f;
     float charWidth = 8.0f;
@@ -311,6 +320,10 @@ struct Editor {
     std::function<bool()> cbOpenFile;
     std::function<void()> cbUpdatePreview;
     std::function<void(bool)> cbSetAlwaysOnTop;
+    std::function<void()> cbToggleFullScreen;
+    std::function<void(int)> cbApplyThemeOverride;
+    std::function<bool(const std::string&)> cbRevealInFolder;
+    std::function<bool(const std::string&)> cbExportPreviewHtml;
     std::function<void()> cbUpdateRecentMenu;
     std::function<bool()> cbShowExternalModifyAlert;
     std::function<bool()> cbConfirmOverwriteExternalModify;

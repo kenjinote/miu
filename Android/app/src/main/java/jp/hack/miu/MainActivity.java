@@ -69,15 +69,36 @@ import java.util.concurrent.atomic.AtomicLong;
 
 public class MainActivity extends NativeActivity {
     public native String[] cmdPaletteCatalog();
-    public native int cmdPaletteAvailability();
-    public native String[] cmdPaletteSearch(String query, String[] labels, int[] recent, int available);
+    public native int cmdPaletteAvailability(boolean hasDocOnDisk);
+    public native String[] cmdPaletteExtractSymbols();
+    public native String[] cmdPaletteSearch(String query, String[] labels, int[] recent, int available, String[] symbols, boolean japanese);
+    public native String cmdGetStandaloneExportHtml(boolean isDark);
+    public native String cmdExecutePaletteNative(int id, int auxArg, boolean japanese);
     public native boolean cmdExecuteCommandById(int id);
     CommandPaletteOverlay commandPaletteOverlay;
     private PopupWindow commandPalettePopup;
     private final int[] paletteRecent = new int[10];
+    private int themeModeOverride = 0; // 0 = System, 1 = Light, 2 = Dark
+    private static final int REQUEST_CODE_EXPORT_PREVIEW_HTML = 1003;
+    private byte[] pendingExportHtmlBytes = null;
+
+    boolean hasOpenDocumentOnDisk() {
+        return currentDocumentUri != null;
+    }
 
     private void showCommandPalette() {
-        if(commandPaletteOverlay!=null) { closeCommandPalette(); return; }
+        showCommandPalette(null);
+    }
+
+    private void showCommandPalette(String initialQuery) {
+        if(commandPaletteOverlay!=null) {
+            if(initialQuery!=null && !initialQuery.isEmpty()) {
+                commandPaletteOverlay.enterSubMode(initialQuery);
+                return;
+            }
+            closeCommandPalette();
+            return;
+        }
         closeHelpUI(); dismissCategoryPopup();
         if(searchToolbar!=null && searchToolbar.getVisibility()==View.VISIBLE) resetToolbarToMainInternal();
         mainHandler.removeCallbacks(hideToolbarRunnable);
@@ -85,7 +106,7 @@ public class MainActivity extends NativeActivity {
         isKeyboardOpen=false;
         if(toolbarPopup!=null) toolbarPopup.dismiss();
         finishComposingTextNative();
-        commandPaletteOverlay=new CommandPaletteOverlay(this,sysGutterBgColor,sysTextColor,sysAccentColor,paletteRecent);
+        commandPaletteOverlay=new CommandPaletteOverlay(this,sysGutterBgColor,sysTextColor,sysAccentColor,paletteRecent,initialQuery);
         // NativeActivity owns the window surface for Vulkan; ordinary content
         // views cannot composite over it. Use an attached native panel, as the
         // existing floating toolbar does, without a Dialog, Activity or WebView.
@@ -103,7 +124,40 @@ public class MainActivity extends NativeActivity {
     void closeCommandPalette() {
         if(commandPalettePopup!=null) commandPalettePopup.dismiss();
     }
-    void executePaletteCommand(int id,int line) {
+    private void applyThemeModeOverrideUI(int mode) {
+        themeModeOverride = mode;
+        boolean isDark = isDarkThemeActive();
+        updateSystemColors();
+        updateSystemUI(isDark);
+        if (overlayTitleView != null) overlayTitleView.setTextColor(sysAccentColor);
+        dismissCategoryPopup();
+        if (toolbarPopup != null && toolbarPopup.getContentView() != null) {
+            View root = toolbarPopup.getContentView();
+            updateViewColors(root);
+            updateToolbarToggleStates();
+        }
+        if (isLivePreviewVisible) {
+            previewShellLoaded = false;
+            updateLivePreviewContent(true);
+            updatePreviewLayout();
+        }
+    }
+    private void actionExportPreviewHtml() {
+        String html = cmdGetStandaloneExportHtml(isDarkThemeActive());
+        if (html == null) html = "";
+        pendingExportHtmlBytes = html.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        String baseName = (currentDocumentUri != null) ? getFileName(currentDocumentUri) : "Preview";
+        int dot = baseName.lastIndexOf('.');
+        if (dot > 0) baseName = baseName.substring(0, dot);
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("text/html");
+        intent.putExtra(Intent.EXTRA_TITLE, baseName + ".html");
+        startActivityForResult(intent, REQUEST_CODE_EXPORT_PREVIEW_HTML);
+    }
+    void executePaletteCommand(int id,int aux) {
+        final boolean ja = "ja".equals(Locale.getDefault().getLanguage());
+        boolean handled = true;
         switch(id) {
         case 1: actionNewDocument(); break;
         case 2: actionOpenDocument(); break;
@@ -117,19 +171,74 @@ public class MainActivity extends NativeActivity {
         case 10: cmdSelectAll(); break;
         case 11: openSearchUI(false); break;
         case 12: openSearchUI(true); break;
-        case 13: if(line>0) cmdGoToLine(line); else actionGoTo(); break;
+        case 13: if(aux>0) cmdGoToLine(aux); else actionGoTo(); break;
         case 14: actionToggleWordWrap(); break;
         case 15: toggleLivePreview(); break;
         case 16: cmdToggleComment(); break;
         case 17: cmdConvertCase(true); break;
         case 18: cmdConvertCase(false); break;
-        case 19: case 20: if(!cmdExecuteCommandById(id)) return; break;
         case 21: cmdZoom(1); break;
         case 22: cmdZoom(-1); break;
         case 23: cmdZoom(0); break;
         case 24: showHelpUI(); break;
-        default: return;
+        case 47: // ReloadFromDisk
+            if (currentDocumentUri != null) {
+                confirmSaveIfNeeded(() -> loadDocumentFromUri(currentDocumentUri));
+            } else {
+                handled = false;
+            }
+            break;
+        case 48: // ClearRecentFiles
+            clearRecentUris();
+            Toast.makeText(this, ja ? "履歴を消去しました" : "Cleared Recent Files", Toast.LENGTH_SHORT).show();
+            break;
+        case 91: { // CopyFilePath
+            String pathStr = (currentDocumentUri != null) ? getFileName(currentDocumentUri) : getStringResourceByName("untitled");
+            if (currentDocumentUri != null && "file".equals(currentDocumentUri.getScheme()) && currentDocumentUri.getPath() != null) {
+                pathStr = currentDocumentUri.getPath();
+            } else if (currentDocumentUri != null) {
+                pathStr = currentDocumentUri.toString();
+            }
+            android.content.ClipboardManager cb = (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cb != null) cb.setPrimaryClip(android.content.ClipData.newPlainText("miu_path", pathStr));
+            Toast.makeText(this, ja ? "パスをコピーしました" : "Copied Path", Toast.LENGTH_SHORT).show();
+            break;
         }
+        case 95: // ExportPreviewHtml
+            actionExportPreviewHtml();
+            break;
+        default: {
+            String nativeRes = cmdExecutePaletteNative(id, aux, ja);
+            if (nativeRes == null) {
+                if (id == 42 || id == 43) {
+                    openSearchUI(false);
+                } else {
+                    handled = false;
+                }
+            } else if (nativeRes.startsWith("TOAST:")) {
+                Toast.makeText(this, nativeRes.substring(6), Toast.LENGTH_SHORT).show();
+            } else if (nativeRes.startsWith("CLIP:")) {
+                String rest = nativeRes.substring(5);
+                int nl = rest.indexOf('\n');
+                String toastMsg = nl >= 0 ? rest.substring(0, nl) : (ja ? "コピーしました" : "Copied");
+                String clipPayload = nl >= 0 ? rest.substring(nl + 1) : rest;
+                android.content.ClipboardManager cb = (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cb != null) cb.setPrimaryClip(android.content.ClipData.newPlainText("miu_svg", clipPayload));
+                Toast.makeText(this, toastMsg, Toast.LENGTH_SHORT).show();
+            } else if (nativeRes.startsWith("THEME:") && nativeRes.length() >= 8) {
+                int mode = nativeRes.charAt(6) - '0';
+                String toastMsg = nativeRes.substring(8);
+                applyThemeModeOverrideUI(mode);
+                Toast.makeText(this, toastMsg, Toast.LENGTH_SHORT).show();
+            }
+            if (handled && isLivePreviewVisible) {
+                if (id == 67) previewShellLoaded = false;
+                updateLivePreviewContent(id == 67);
+            }
+            break;
+        }
+        }
+        if (!handled) return;
         int pos=paletteRecent.length-1;
         for(int i=0;i<paletteRecent.length;i++) if(paletteRecent[i]==id) { pos=i; break; }
         for(int i=pos;i>0;i--) paletteRecent[i]=paletteRecent[i-1];
@@ -308,6 +417,8 @@ public class MainActivity extends NativeActivity {
     }
 
     private boolean isDarkThemeActive() {
+        if (themeModeOverride == 1) return false;
+        if (themeModeOverride == 2) return true;
         int uiMode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
         return uiMode == Configuration.UI_MODE_NIGHT_YES;
     }
@@ -1213,6 +1324,9 @@ public class MainActivity extends NativeActivity {
     public boolean handleEditorKeyCommand(int keyCode, KeyEvent event) {
         if (keyCode == KeyEvent.KEYCODE_P && (event.isCtrlPressed() || event.isMetaPressed()) && event.isShiftPressed()) {
             showCommandPalette(); return true;
+        }
+        if (keyCode == KeyEvent.KEYCODE_O && (event.isCtrlPressed() || event.isMetaPressed()) && event.isShiftPressed()) {
+            showCommandPalette("@"); return true;
         }
         if (helpPopup != null && helpPopup.isShowing()) {
             closeHelpUI();
@@ -3073,6 +3187,20 @@ public class MainActivity extends NativeActivity {
         super.onActivityResult(requestCode, resultCode, data);
         if (resultCode == RESULT_OK && data != null && data.getData() != null) {
             Uri uri = data.getData();
+            if (requestCode == REQUEST_CODE_EXPORT_PREVIEW_HTML) {
+                byte[] bytes = pendingExportHtmlBytes;
+                pendingExportHtmlBytes = null;
+                if (bytes != null) {
+                    try {
+                        writeBytesToUriSafely(uri, bytes);
+                        boolean ja = "ja".equals(Locale.getDefault().getLanguage());
+                        Toast.makeText(this, ja ? "HTMLを書き出しました" : "Exported HTML", Toast.LENGTH_SHORT).show();
+                    } catch (Exception e) {
+                        Toast.makeText(this, getStringResourceByName("msg_save_fail"), Toast.LENGTH_SHORT).show();
+                    }
+                }
+                return;
+            }
             int flags = data.getFlags();
             if (requestCode == REQUEST_CODE_SAVE_DOCUMENT && flags == 0) {
                 flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
@@ -3085,6 +3213,7 @@ public class MainActivity extends NativeActivity {
             }
         } else {
             if (requestCode == REQUEST_CODE_SAVE_DOCUMENT) pendingAction = null;
+            if (requestCode == REQUEST_CODE_EXPORT_PREVIEW_HTML) pendingExportHtmlBytes = null;
         }
     }
 
@@ -3649,7 +3778,8 @@ public class MainActivity extends NativeActivity {
 
     @Override public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        boolean isDark = (newConfig.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        boolean sysDark = (newConfig.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        boolean isDark = (themeModeOverride == 1) ? false : ((themeModeOverride == 2) ? true : sysDark);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) getTheme().applyStyle(android.R.style.Theme_DeviceDefault_DayNight, true);
         else getTheme().applyStyle(isDark ? android.R.style.Theme_DeviceDefault : android.R.style.Theme_DeviceDefault_Light, true);
         updateSystemColors();

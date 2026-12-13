@@ -857,6 +857,62 @@ static void MiuLoadOfflineContentRuleList(void (^completion)(WKContentRuleList *
             }
             return false;
         };
+        editor->cbToggleFullScreen = [weakSelf]() {
+            __strong EditorView *strongSelf = weakSelf;
+            if (strongSelf && strongSelf.window) {
+                [strongSelf.window toggleFullScreen:strongSelf];
+            }
+        };
+        editor->cbApplyThemeOverride = [weakSelf](int mode) {
+            __strong EditorView *strongSelf = weakSelf;
+            if (!strongSelf || !strongSelf->editor) return;
+            if (strongSelf.window) {
+                if (mode == 2) {
+                    strongSelf.window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+                } else if (mode == 1) {
+                    strongSelf.window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
+                } else {
+                    strongSelf.window.appearance = nil;
+                }
+            }
+            if (mode == 0) {
+                BOOL sysDark = [[strongSelf.effectiveAppearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]] isEqualToString:NSAppearanceNameDarkAqua];
+                strongSelf->editor->isDarkMode = (bool)sysDark;
+            } else {
+                strongSelf->editor->isDarkMode = (mode == 2);
+            }
+            [strongSelf applySystemHighlightColor];
+            [strongSelf updatePreviewBackground];
+            if (strongSelf->splitterView) [strongSelf->splitterView setNeedsDisplay:YES];
+            if (strongSelf->editor->showPreview) {
+                strongSelf->editor->previewInitialLoaded = false;
+                [strongSelf updatePreviewPane];
+            }
+            [strongSelf setNeedsDisplay:YES];
+        };
+        editor->cbRevealInFolder = [](const std::string& utf8Path) -> bool {
+            NSString *nsP = MiuNSStringFromStdString(utf8Path);
+            if (nsP.length == 0) return false;
+            NSURL *u = [NSURL fileURLWithPath:nsP];
+            if (!u) return false;
+            [[NSWorkspace sharedWorkspace] activateFileViewerSelectingURLs:@[u]];
+            return true;
+        };
+        editor->cbExportPreviewHtml = [weakSelf](const std::string& htmlUtf8) -> bool {
+            __strong EditorView *strongSelf = weakSelf;
+            if (!strongSelf || !strongSelf->editor) return false;
+            NSSavePanel *p = [NSSavePanel savePanel];
+            p.canCreateDirectories = YES;
+            p.allowsOtherFileTypes = YES;
+            p.extensionHidden = NO;
+            std::string stem = MiuBuildExportFileName(WToUTF8(strongSelf->editor->currentFilePath), "", "Preview");
+            p.nameFieldStringValue = MiuNSStringFromStdString(stem + ".html");
+            if ([p runModal] == NSModalResponseOK && p.URL) {
+                NSData *data = [NSData dataWithBytes:htmlUtf8.data() length:htmlUtf8.size()];
+                return [data writeToURL:p.URL atomically:YES] ? true : false;
+            }
+            return false;
+        };
         CGFloat sw = 14.0;
         vScroller = [[MiuScroller alloc] initWithFrame:NSMakeRect(fr.size.width - sw, 0, sw, fr.size.height - sw)];
         vScroller.editorView = self;
@@ -1210,7 +1266,7 @@ static void MiuLoadOfflineContentRuleList(void (^completion)(WKContentRuleList *
     if (![self window]) return;
     NSDictionary *infoDict = [[NSBundle mainBundle] infoDictionary];
     NSString *appVersion = infoDict[@"CFBundleShortVersionString"];
-    if (!appVersion) appVersion = @"1.0.56";
+    if (!appVersion) appVersion = @"1.0.59";
     NSString *versionString = [NSString stringWithFormat:@"miu v%@", appVersion];
     editor->appVersionStr = UTF8ToW([versionString UTF8String]);
     NSString *localizedHelp = NSLocalizedString(@"HelpText", @"ヘルプのショートカット一覧");
@@ -1229,8 +1285,9 @@ static void MiuLoadOfflineContentRuleList(void (^completion)(WKContentRuleList *
 - (void)viewDidChangeEffectiveAppearance {
     [super viewDidChangeEffectiveAppearance];
     if (editor) {
-        BOOL isDark = [[self.effectiveAppearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]] isEqualToString:NSAppearanceNameDarkAqua];
-        if (editor->isDarkMode != isDark) {
+        BOOL sysDark = [[self.effectiveAppearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]] isEqualToString:NSAppearanceNameDarkAqua];
+        BOOL isDark = (editor->themeModeOverride == 2) ? YES : ((editor->themeModeOverride == 1) ? NO : sysDark);
+        if (editor->isDarkMode != (bool)isDark) {
             editor->isDarkMode = isDark;
             editor->updateThemeColors();
             [self applySystemHighlightColor];
@@ -1248,7 +1305,8 @@ static void MiuLoadOfflineContentRuleList(void (^completion)(WKContentRuleList *
 - (void)drawRect:(NSRect)r {
     NSRectClip([self bounds]);
     if (editor) {
-        BOOL isDark = [[self.effectiveAppearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]] isEqualToString:NSAppearanceNameDarkAqua];
+        BOOL sysDark = [[self.effectiveAppearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]] isEqualToString:NSAppearanceNameDarkAqua];
+        BOOL isDark = (editor->themeModeOverride == 2) ? YES : ((editor->themeModeOverride == 1) ? NO : sysDark);
         if (editor->isDarkMode != (bool)isDark) {
             editor->isDarkMode = isDark;
             editor->updateThemeColors();
@@ -1342,6 +1400,10 @@ static void MiuLoadOfflineContentRuleList(void (^completion)(WKContentRuleList *
         case CommandId::Find: [view showFindAction:nil]; break;
         case CommandId::Replace: [view showReplaceAction:nil]; break;
         case CommandId::GoToLine: [view showGoToLineAction:nil]; break;
+        case CommandId::ClearRecentFiles:
+            [NSApp sendAction:@selector(clearRecentFilesAction:) to:nil from:view];
+            if (view->editor) view->editor->showToastPopup("Cleared Recent Files", 1400);
+            break;
         default: return false;
         }
         return true;
@@ -1861,6 +1923,11 @@ static void MiuLoadOfflineContentRuleList(void (^completion)(WKContentRuleList *
     bool opt = ([e modifierFlags] & NSEventModifierFlagOption) != 0;
 
     if (cmd && shift && !opt && !ctrl && code == 35) { [self showCommandPaletteAction:nil]; return; }
+    if (cmd && shift && !opt && !ctrl && code == 31) {
+        if (!commandPaletteView.superview) [self showCommandPaletteAction:nil];
+        [commandPaletteView enterSubMode:@"@"];
+        return;
+    }
 
     if (editor->showHelpPopup) {
         editor->showHelpPopup = false;

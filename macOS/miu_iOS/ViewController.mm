@@ -295,6 +295,23 @@ static void MiuIOSLoadOfflineContentRuleList(void (^completion)(WKContentRuleLis
 - (BOOL)containsEnd { return _containsEndValue; }
 - (BOOL)isVertical { return _isVerticalValue; }
 @end
+@interface MiuIOSAccessoryBarView : UIView
+@property (nonatomic, assign) CGFloat preferredBarHeight;
+@end
+@implementation MiuIOSAccessoryBarView
+- (CGSize)intrinsicContentSize {
+    return CGSizeMake(UIViewNoIntrinsicMetric, self.preferredBarHeight > 0.0 ? self.preferredBarHeight : 44.0);
+}
+@end
+
+@interface MiuIOSAccessoryButtonEntry : NSObject
+@property (nonatomic, weak) UIButton *button;
+@property (nonatomic, copy) NSString *title;
+@property (nonatomic, copy) NSString *symbolName;
+@end
+@implementation MiuIOSAccessoryButtonEntry
+@end
+
 @interface iOSEditorView : UIView <UITextInput, UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate>
 @property (nonatomic) Editor *editor;
 @property (nonatomic, copy) void (^onNewDocumentAction)(void);
@@ -308,9 +325,14 @@ static void MiuIOSLoadOfflineContentRuleList(void (^completion)(WKContentRuleLis
 @property (nonatomic, copy) void (^onSaveFailedAction)(void);
 @property (nonatomic, strong) UIEditMenuInteraction *editMenuInteraction API_AVAILABLE(ios(16.0));
 @property (nonatomic, assign) CGFloat topRenderMargin;
+@property (nonatomic, assign) BOOL hasUserCustomZoom;
 - (UIView *)activeAccessoryView;
 - (CGFloat)unobstructedBottomY;
 - (CGFloat)effectiveViewportHeight;
+- (CGFloat)accessibleDefaultFontSize;
+- (void)applyFontSize:(CGFloat)newFontSize showPopup:(BOOL)showPopup isUserCustomZoom:(BOOL)isCustomZoom;
+- (void)refreshAccessoryDynamicType;
+- (void)refreshAccessoryDynamicTypeWithTraits:(UITraitCollection *)explicitTraits;
 - (void)jumpToLine:(NSInteger)lineNumber;
 - (void)getSmartWordRangeAtPos:(size_t)pos outStart:(size_t*)outStart outEnd:(size_t*)outEnd;
 - (void)showMenuForCurrentSelection;
@@ -321,6 +343,7 @@ static void MiuIOSLoadOfflineContentRuleList(void (^completion)(WKContentRuleLis
 - (void)togglePreviewAction:(id)sender;
 - (void)toggleHelp:(id)sender;
 - (void)showCommandPaletteAction:(id)sender;
+- (void)showSymbolPaletteAction:(id)sender;
 @end
 @implementation iOSEditorView {
     MiuCommandPaletteView* commandPaletteView;
@@ -331,7 +354,10 @@ static void MiuIOSLoadOfflineContentRuleList(void (^completion)(WKContentRuleLis
     CGPoint _scrollVelocity;
     NSTimeInterval _lastUpdateTime;
     CGFloat _initialFontSize;
-    UIView *_customAccessoryView;
+    MiuIOSAccessoryBarView *_customAccessoryView;
+    UIView *_accessoryShadowContainer;
+    UIVisualEffectView *_accessoryEffectView;
+    NSMutableArray<MiuIOSAccessoryButtonEntry *> *_accessoryButtonEntries;
     BOOL _isMouseSelecting;
     BOOL _isPotentialDragMove;
     CGPoint _dragStartPoint;
@@ -368,6 +394,7 @@ static void MiuIOSLoadOfflineContentRuleList(void (^completion)(WKContentRuleLis
             [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(hardwareKeyboardStateChanged:) name:GCKeyboardDidConnectNotification object:nil];
             [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(hardwareKeyboardStateChanged:) name:GCKeyboardDidDisconnectNotification object:nil];
         }
+        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(contentSizeCategoryDidChange:) name:UIContentSizeCategoryDidChangeNotification object:nil];
         _tokenizer = [[UITextInputStringTokenizer alloc] initWithTextInput:self];
         if (@available(iOS 13.0, *)) {
             UITextInteraction *interaction = [UITextInteraction textInteractionForMode:UITextInteractionModeEditable];
@@ -412,6 +439,15 @@ static void MiuIOSLoadOfflineContentRuleList(void (^completion)(WKContentRuleLis
             self.onSyncKeyboardLayout();
         }
     });
+}
+- (void)contentSizeCategoryDidChange:(NSNotification *)note {
+    [self refreshAccessoryDynamicTypeWithTraits:MiuIOSTraitsFromContentSizeNotification(note, self.traitCollection)];
+}
+- (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+    [super traitCollectionDidChange:previousTraitCollection];
+    if (!previousTraitCollection || ![self.traitCollection.preferredContentSizeCategory isEqualToString:previousTraitCollection.preferredContentSizeCategory]) {
+        [self refreshAccessoryDynamicTypeWithTraits:self.traitCollection];
+    }
 }
 - (void)dealloc {
     [_displayLink invalidate];
@@ -512,7 +548,8 @@ static void MiuIOSLoadOfflineContentRuleList(void (^completion)(WKContentRuleLis
 }
 - (void)drawRect:(CGRect)rect {
     if (!self.editor) return;
-    BOOL isDark = (self.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark);
+    BOOL sysDark = (self.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark);
+    BOOL isDark = (self.editor->themeModeOverride == 2) ? YES : ((self.editor->themeModeOverride == 1) ? NO : sysDark);
     if (self.editor->isDarkMode != (bool)isDark) {
         self.editor->isDarkMode = isDark;
         self.editor->updateThemeColors();
@@ -948,22 +985,40 @@ static void MiuIOSLoadOfflineContentRuleList(void (^completion)(WKContentRuleLis
     }
     return availH;
 }
-- (void)applyNewFontSize:(CGFloat)newFontSize {
+- (CGFloat)accessibleDefaultFontSize {
+    return MiuIOSDefaultEditorFontSize(self.traitCollection);
+}
+- (void)applyFontSize:(CGFloat)newFontSize showPopup:(BOOL)showPopup isUserCustomZoom:(BOOL)isCustomZoom {
     if (!self.editor) return;
+    self.hasUserCustomZoom = isCustomZoom;
+    CGFloat defSize = [self accessibleDefaultFontSize];
+    self.editor->defaultFontSize = (float)defSize;
+    self.editor->uiScaleFactor = std::clamp((float)(defSize / 14.0), 0.85f, 1.85f);
     newFontSize = std::clamp((float)newFontSize, 6.0f, 200.0f);
-    if (fabs(newFontSize - self.editor->currentFontSize) < 0.5f) {
+    CGFloat threshold = (isCustomZoom && showPopup) ? 0.5 : 0.25;
+    BOOL sizeChanged = (fabs(newFontSize - self.editor->currentFontSize) >= threshold);
+    if (!sizeChanged && (!showPopup || isCustomZoom)) {
         return;
     }
-    self.editor->updateFont((float)newFontSize);
-    float vw = self.bounds.size.width;
-    float vh = (float)[self effectiveViewportHeight];
-    self.editor->clampScrollPositions(vw, vh);
-    self.editor->ensureCaretVisible();
-    self.editor->zoomPopupText = std::to_string((int)std::round(newFontSize)) + "px";
-    self.editor->zoomPopupEndTime = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+    if (sizeChanged) {
+        self.editor->updateFont((float)newFontSize);
+        float vw = self.bounds.size.width;
+        float vh = (float)[self effectiveViewportHeight];
+        self.editor->clampScrollPositions(vw, vh);
+        self.editor->ensureCaretVisible();
+    }
+    if (showPopup) {
+        self.editor->zoomPopupText = std::to_string((int)std::round(self.editor->currentFontSize)) + "px";
+        self.editor->zoomPopupEndTime = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+    }
     [self setNeedsDisplay];
     [self setNeedsLayout];
-    [self.inputDelegate selectionDidChange:self];
+    if (sizeChanged) {
+        [self.inputDelegate selectionDidChange:self];
+    }
+}
+- (void)applyNewFontSize:(CGFloat)newFontSize {
+    [self applyFontSize:newFontSize showPopup:YES isUserCustomZoom:YES];
 }
 - (void)handlePan:(UIPanGestureRecognizer *)gesture {
     if (!self.editor) return;
@@ -1592,6 +1647,7 @@ static void MiuIOSLoadOfflineContentRuleList(void (^completion)(WKContentRuleLis
 - (NSArray<UIKeyCommand *> *)keyCommands {
     NSMutableArray<UIKeyCommand *> *commands = [NSMutableArray arrayWithArray:@[
         [UIKeyCommand keyCommandWithInput:@"p" modifierFlags:UIKeyModifierCommand | UIKeyModifierShift action:@selector(showCommandPaletteAction:)],
+        [UIKeyCommand keyCommandWithInput:@"o" modifierFlags:UIKeyModifierCommand | UIKeyModifierShift action:@selector(showSymbolPaletteAction:)],
         [UIKeyCommand keyCommandWithInput:@"a" modifierFlags:UIKeyModifierCommand action:@selector(selectAll:)],
         [UIKeyCommand keyCommandWithInput:@"c" modifierFlags:UIKeyModifierCommand action:@selector(copy:)],
         [UIKeyCommand keyCommandWithInput:@"x" modifierFlags:UIKeyModifierCommand action:@selector(cut:)],
@@ -1696,7 +1752,8 @@ static void MiuIOSLoadOfflineContentRuleList(void (^completion)(WKContentRuleLis
             }
         }
     }
-    if (action == @selector(showCommandPaletteAction:) || action == @selector(newDocument:) || action == @selector(openDocument:) ||
+    if (action == @selector(showCommandPaletteAction:) || action == @selector(showSymbolPaletteAction:) ||
+        action == @selector(newDocument:) || action == @selector(openDocument:) ||
         action == @selector(openRecentDocument:) ||
         action == @selector(saveDocument:) || action == @selector(saveDocumentAs:) ||
         action == @selector(cmdFind:) || action == @selector(cmdReplace:) ||
@@ -2409,7 +2466,7 @@ static void MiuIOSLoadOfflineContentRuleList(void (^completion)(WKContentRuleLis
 - (void)resetZoom:(id)sender {
     [self hideHelpIfNeeded];
     if (!self.editor) return;
-    [self applyNewFontSize:14.0f];
+    [self applyFontSize:[self accessibleDefaultFontSize] showPopup:YES isUserCustomZoom:NO];
 }
 - (void)showCommandPaletteAction:(id)sender {
     if (!self.editor) return;
@@ -2459,6 +2516,11 @@ static void MiuIOSLoadOfflineContentRuleList(void (^completion)(WKContentRuleLis
     ]];
     [commandPaletteView.queryField becomeFirstResponder]; [self setNeedsDisplay];
 }
+- (void)showSymbolPaletteAction:(id)sender {
+    if (!self.editor) return;
+    if (!commandPaletteView.superview) [self showCommandPaletteAction:sender];
+    [commandPaletteView enterSubMode:@"@"];
+}
 - (void)toggleHelp:(id)sender {
     if (!self.editor) return;
     [self hideEditMenuIfNeeded];
@@ -2469,17 +2531,119 @@ static void MiuIOSLoadOfflineContentRuleList(void (^completion)(WKContentRuleLis
     }
     [self setNeedsDisplay];
 }
+- (CGFloat)preferredAccessoryBarHeightWithTraits:(UITraitCollection *)traits outCornerRadius:(CGFloat *)outCornerRadius {
+    UIFont *btnFont = MiuIOSScaledSystemFont(12.5, UIFontWeightMedium, UIFontTextStyleSubheadline, 11.0, 22.0, traits);
+    CGFloat innerPillH = MAX(36.0, ceil(btnFont.lineHeight + 20.0));
+    if (outCornerRadius) {
+        *outCornerRadius = MAX(12.0, MIN(16.0, round(innerPillH * 0.33)));
+    }
+    return innerPillH + 8.0;
+}
+- (void)styleAccessoryButton:(UIButton *)btn title:(NSString *)title symbolName:(NSString *)symbolName traits:(UITraitCollection *)explicitTraits {
+    if (!btn) return;
+    UITraitCollection *traits = explicitTraits ?: self.traitCollection;
+    UIFont *btnFont = MiuIOSScaledSystemFont(12.5, UIFontWeightMedium, UIFontTextStyleSubheadline, 11.0, 22.0, traits);
+    [btn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [btn setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    if (@available(iOS 15.0, *)) {
+        UIButtonConfiguration *config = btn.configuration ?: [UIButtonConfiguration plainButtonConfiguration];
+        if (title.length > 0) {
+            NSDictionary *attributes = @{NSFontAttributeName: btnFont};
+            config.attributedTitle = [[NSAttributedString alloc] initWithString:title attributes:attributes];
+        }
+        if (symbolName.length > 0) {
+            CGFloat ptSize = (title.length > 0)
+                ? MiuIOSScaledValue(11.5, UIFontTextStyleSubheadline, 10.0, 20.0, traits)
+                : MiuIOSScaledValue(13.5, UIFontTextStyleSubheadline, 12.0, 22.0, traits);
+            UIImageSymbolConfiguration *symCfg = [UIImageSymbolConfiguration configurationWithPointSize:ptSize weight:UIImageSymbolWeightMedium];
+            config.image = [UIImage systemImageNamed:symbolName withConfiguration:symCfg];
+            config.imagePlacement = NSDirectionalRectEdgeLeading;
+            config.imagePadding = (title.length > 0)
+                ? MiuIOSScaledValue(3.5, UIFontTextStyleSubheadline, 3.0, 6.0, traits)
+                : 0.0;
+        }
+        config.baseForegroundColor = [UIColor labelColor];
+        config.background.cornerRadius = 0;
+        CGFloat hInset = MiuIOSScaledValue((title.length > 0) ? 8.5 : 9.0, UIFontTextStyleSubheadline, 7.5, 13.0, traits);
+        config.contentInsets = NSDirectionalEdgeInsetsMake(0, hInset, 0, hInset);
+        btn.configuration = config;
+        if (!btn.configurationUpdateHandler) {
+            btn.configurationUpdateHandler = ^(UIButton *updatedBtn) {
+                UIButtonConfiguration *updatedConfig = updatedBtn.configuration;
+                if (updatedBtn.isHighlighted) {
+                    updatedConfig.background.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *trait) {
+                        return trait.userInterfaceStyle == UIUserInterfaceStyleDark
+                            ? [UIColor colorWithWhite:1.0 alpha:0.22]
+                            : [UIColor colorWithWhite:0.0 alpha:0.12];
+                    }];
+                } else {
+                    updatedConfig.background.backgroundColor = [UIColor clearColor];
+                }
+                updatedBtn.configuration = updatedConfig;
+            };
+        }
+        [btn setNeedsUpdateConfiguration];
+    } else {
+        if (title.length > 0) {
+            [btn setTitle:title forState:UIControlStateNormal];
+        }
+        if (symbolName.length > 0) {
+            [btn setImage:[UIImage systemImageNamed:symbolName] forState:UIControlStateNormal];
+        }
+        [btn setTitleColor:[UIColor labelColor] forState:UIControlStateNormal];
+        btn.tintColor = [UIColor labelColor];
+        btn.titleLabel.font = btnFont;
+    }
+}
+- (void)refreshAccessoryDynamicType {
+    [self refreshAccessoryDynamicTypeWithTraits:self.traitCollection];
+}
+- (void)refreshAccessoryDynamicTypeWithTraits:(UITraitCollection *)explicitTraits {
+    if (!_customAccessoryView) return;
+    UITraitCollection *traits = explicitTraits ?: self.traitCollection;
+    CGFloat cornerR = 12.0;
+    CGFloat barHeight = [self preferredAccessoryBarHeightWithTraits:traits outCornerRadius:&cornerR];
+    BOOL heightChanged = (fabs(_customAccessoryView.frame.size.height - barHeight) >= 0.5 ||
+                          fabs(_customAccessoryView.preferredBarHeight - barHeight) >= 0.5);
+    _customAccessoryView.preferredBarHeight = barHeight;
+    CGRect f = _customAccessoryView.frame;
+    f.size.height = barHeight;
+    _customAccessoryView.frame = f;
+    if (_accessoryShadowContainer) _accessoryShadowContainer.layer.cornerRadius = cornerR;
+    if (_accessoryEffectView) _accessoryEffectView.layer.cornerRadius = cornerR;
+    for (MiuIOSAccessoryButtonEntry *entry in _accessoryButtonEntries) {
+        if (entry.button) {
+            [self styleAccessoryButton:entry.button title:entry.title symbolName:entry.symbolName traits:traits];
+        }
+    }
+    [_customAccessoryView invalidateIntrinsicContentSize];
+    [_customAccessoryView setNeedsLayout];
+    if (heightChanged && self.window) {
+        if (self.isFirstResponder) {
+            [self reloadInputViews];
+        }
+        if (self.onSyncKeyboardLayout) {
+            void (^syncBlock)(void) = self.onSyncKeyboardLayout;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                syncBlock();
+            });
+        }
+    }
+}
 - (UIView *)inputAccessoryView {
     if (_customAccessoryView) return _customAccessoryView;
-    CGFloat barHeight = 44.0;
-    _customAccessoryView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, barHeight)];
+    CGFloat cornerR = 12.0;
+    CGFloat barHeight = [self preferredAccessoryBarHeightWithTraits:self.traitCollection outCornerRadius:&cornerR];
+    _customAccessoryView = [[MiuIOSAccessoryBarView alloc] initWithFrame:CGRectMake(0, 0, 0, barHeight)];
+    _customAccessoryView.preferredBarHeight = barHeight;
     _customAccessoryView.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     _customAccessoryView.backgroundColor = [UIColor clearColor];
+    _accessoryButtonEntries = [NSMutableArray array];
 
     UIView *shadowContainer = [[UIView alloc] init];
     shadowContainer.translatesAutoresizingMaskIntoConstraints = NO;
     shadowContainer.backgroundColor = [UIColor clearColor];
-    shadowContainer.layer.cornerRadius = 12.0;
+    shadowContainer.layer.cornerRadius = cornerR;
     if (@available(iOS 13.0, *)) {
         shadowContainer.layer.cornerCurve = kCACornerCurveContinuous;
     }
@@ -2488,11 +2652,12 @@ static void MiuIOSLoadOfflineContentRuleList(void (^completion)(WKContentRuleLis
     shadowContainer.layer.shadowOffset = CGSizeMake(0, 2.0);
     shadowContainer.layer.shadowRadius = 7.0;
     [_customAccessoryView addSubview:shadowContainer];
+    _accessoryShadowContainer = shadowContainer;
 
     UIBlurEffect *blurEffect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterial];
     UIVisualEffectView *effectView = [[UIVisualEffectView alloc] initWithEffect:blurEffect];
     effectView.translatesAutoresizingMaskIntoConstraints = NO;
-    effectView.layer.cornerRadius = 12.0;
+    effectView.layer.cornerRadius = cornerR;
     if (@available(iOS 13.0, *)) {
         effectView.layer.cornerCurve = kCACornerCurveContinuous;
     }
@@ -2500,6 +2665,7 @@ static void MiuIOSLoadOfflineContentRuleList(void (^completion)(WKContentRuleLis
     effectView.layer.borderWidth = 0.5;
     effectView.layer.borderColor = [UIColor separatorColor].CGColor;
     [shadowContainer addSubview:effectView];
+    _accessoryEffectView = effectView;
 
     UIScrollView *scrollView = [[UIScrollView alloc] init];
     scrollView.translatesAutoresizingMaskIntoConstraints = NO;
@@ -2569,50 +2735,14 @@ static void MiuIOSLoadOfflineContentRuleList(void (^completion)(WKContentRuleLis
     };
 
     auto applyPopupBtnStyle = ^(UIButton *btn, NSString *title, NSString *symbolName) {
-        [btn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-        [btn setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-        if (@available(iOS 15.0, *)) {
-            UIButtonConfiguration *config = [UIButtonConfiguration plainButtonConfiguration];
-            if (title.length > 0) {
-                NSDictionary *attributes = @{NSFontAttributeName: [UIFont systemFontOfSize:12.5 weight:UIFontWeightMedium]};
-                config.attributedTitle = [[NSAttributedString alloc] initWithString:title attributes:attributes];
-            }
-            if (symbolName.length > 0) {
-                CGFloat ptSize = (title.length > 0) ? 11.5 : 13.5;
-                UIImageSymbolConfiguration *symCfg = [UIImageSymbolConfiguration configurationWithPointSize:ptSize weight:UIImageSymbolWeightMedium];
-                config.image = [UIImage systemImageNamed:symbolName withConfiguration:symCfg];
-                config.imagePlacement = NSDirectionalRectEdgeLeading;
-                config.imagePadding = (title.length > 0) ? 3.5 : 0.0;
-            }
-            config.baseForegroundColor = [UIColor labelColor];
-            config.background.cornerRadius = 0;
-            CGFloat hInset = (title.length > 0) ? 8.5 : 9.0;
-            config.contentInsets = NSDirectionalEdgeInsetsMake(0, hInset, 0, hInset);
-            btn.configuration = config;
-            btn.configurationUpdateHandler = ^(UIButton *updatedBtn) {
-                UIButtonConfiguration *updatedConfig = updatedBtn.configuration;
-                if (updatedBtn.isHighlighted) {
-                    updatedConfig.background.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *trait) {
-                        return trait.userInterfaceStyle == UIUserInterfaceStyleDark
-                            ? [UIColor colorWithWhite:1.0 alpha:0.22]
-                            : [UIColor colorWithWhite:0.0 alpha:0.12];
-                    }];
-                } else {
-                    updatedConfig.background.backgroundColor = [UIColor clearColor];
-                }
-                updatedBtn.configuration = updatedConfig;
-            };
-        } else {
-            if (title.length > 0) {
-                [btn setTitle:title forState:UIControlStateNormal];
-            }
-            if (symbolName.length > 0) {
-                [btn setImage:[UIImage systemImageNamed:symbolName] forState:UIControlStateNormal];
-            }
-            [btn setTitleColor:[UIColor labelColor] forState:UIControlStateNormal];
-            btn.tintColor = [UIColor labelColor];
-            btn.titleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightMedium];
-        }
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        MiuIOSAccessoryButtonEntry *entry = [[MiuIOSAccessoryButtonEntry alloc] init];
+        entry.button = btn;
+        entry.title = title ?: @"";
+        entry.symbolName = symbolName ?: @"";
+        [strongSelf->_accessoryButtonEntries addObject:entry];
+        [strongSelf styleAccessoryButton:btn title:entry.title symbolName:entry.symbolName traits:strongSelf.traitCollection];
     };
 
     auto invokeEditorAction = ^(SEL action, id senderObj) {
@@ -2931,6 +3061,14 @@ static NSString *s_iosClipboardSnapshot = nil;
     size_t _lastSavedDraftPtLen;
     std::wstring _lastSavedDraftFilePath;
     MiuEncoding _lastSavedDraftEncoding;
+    NSLayoutConstraint *_titleBarHeightConstraint;
+    NSLayoutConstraint *_titleIconWidthConstraint;
+    NSLayoutConstraint *_titleIconHeightConstraint;
+    CGFloat _currentTitleBarHeight;
+    CGFloat _lastAppliedDefaultEditorFontSize;
+    UILabel *_goToLineLabel;
+    NSArray<UIButton *> *_goToLineActionButtons;
+    NSArray<UIButton *> *_searchActionButtons;
 }
 - (CGFloat)computeCurrentKeyboardShrinkAmount {
     if (!self.isViewLoaded || self.view.bounds.size.height <= 0) return 0.0;
@@ -2978,7 +3116,8 @@ static NSString *s_iosClipboardSnapshot = nil;
                 if (!CGRectIsEmpty(accInView) && !CGRectIsNull(accInView) &&
                     accInView.origin.y > 0.0 && accInView.origin.y < self.view.bounds.size.height) {
                     CGFloat fromAcc = self.view.bounds.size.height - accInView.origin.y;
-                    CGFloat maxAccDelta = (shrinkAmount > 0.0) ? 56.0 : (self.view.safeAreaInsets.bottom + 60.0);
+                    CGFloat accBarH = MAX(44.0, accView.bounds.size.height);
+                    CGFloat maxAccDelta = (shrinkAmount > 0.0) ? (accBarH + 16.0) : (self.view.safeAreaInsets.bottom + accBarH + 20.0);
                     if (fromAcc > shrinkAmount && fromAcc <= shrinkAmount + maxAccDelta) {
                         shrinkAmount = fromAcc;
                     }
@@ -3064,6 +3203,8 @@ static NSString *s_iosClipboardSnapshot = nil;
     if (@available(iOS 15.0, *)) {
         self.previewWebView.underPageBackgroundColor = previewBg;
     }
+    CGFloat defPreviewBase = MiuIOSDefaultEditorFontSize(self.traitCollection);
+    self.previewWebView.pageZoom = std::clamp((double)(defPreviewBase / 14.0), 0.85, 2.0);
     self.previewWebView.scrollView.scrollsToTop = NO;
     self.previewWebView.scrollView.showsVerticalScrollIndicator = NO;
     self.previewWebView.scrollView.showsHorizontalScrollIndicator = NO;
@@ -3661,7 +3802,10 @@ static NSString *s_iosClipboardSnapshot = nil;
     ]];
     UILabel *label = [[UILabel alloc] init];
     label.text = NSLocalizedString(@"Line:", @"行番号ラベル");
-    label.font = [UIFont systemFontOfSize:14];
+    label.font = MiuIOSScaledSystemFont(14.0, UIFontWeightRegular, UIFontTextStyleBody, 12.0, 21.0, self.traitCollection);
+    [label setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [label setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    _goToLineLabel = label;
     [mainStack addArrangedSubview:label];
     self.goToLineField = [[UITextField alloc] init];
     self.goToLineField.placeholder = @"1...";
@@ -3670,16 +3814,25 @@ static NSString *s_iosClipboardSnapshot = nil;
     self.goToLineField.returnKeyType = UIReturnKeyGo;
     self.goToLineField.delegate = self;
     self.goToLineField.tag = 1001;
+    self.goToLineField.font = MiuIOSScaledSystemFont(15.0, UIFontWeightRegular, UIFontTextStyleBody, 13.0, 22.0, self.traitCollection);
     [self.goToLineField setContentHuggingPriority:249 forAxis:UILayoutConstraintAxisHorizontal];
     [mainStack addArrangedSubview:self.goToLineField];
+    UIFont *goBtnFont = MiuIOSScaledSystemFont(15.0, UIFontWeightMedium, UIFontTextStyleBody, 13.0, 21.0, self.traitCollection);
     UIButton *goBtn = [UIButton buttonWithType:UIButtonTypeSystem];
     [goBtn setTitle:NSLocalizedString(@"Go", nil) forState:UIControlStateNormal];
+    goBtn.titleLabel.font = goBtnFont;
+    [goBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [goBtn setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [goBtn addTarget:self action:@selector(performGoToLine) forControlEvents:UIControlEventTouchUpInside];
     [mainStack addArrangedSubview:goBtn];
     UIButton *closeBtn = [UIButton buttonWithType:UIButtonTypeSystem];
     [closeBtn setTitle:NSLocalizedString(@"Cancel", nil) forState:UIControlStateNormal];
+    closeBtn.titleLabel.font = goBtnFont;
+    [closeBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [closeBtn setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [closeBtn addTarget:self action:@selector(closeGoToLine) forControlEvents:UIControlEventTouchUpInside];
     [mainStack addArrangedSubview:closeBtn];
+    _goToLineActionButtons = @[goBtn, closeBtn];
 }
 - (void)viewDidLoad {
     [super viewDidLoad];
@@ -3691,6 +3844,8 @@ static NSString *s_iosClipboardSnapshot = nil;
     _lastIsVerticalSplit = NO;
     _savedVerticalSplitRatio = 0.5f;
     _savedHorizontalSplitRatio = 0.5f;
+    _currentTitleBarHeight = 17.0;
+    _lastAppliedDefaultEditorFontSize = 14.0;
     self.view.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *trait) {
         return (trait.userInterfaceStyle == UIUserInterfaceStyleDark) ? [UIColor blackColor] : [UIColor systemBackgroundColor];
     }];
@@ -3719,7 +3874,9 @@ static NSString *s_iosClipboardSnapshot = nil;
     self.titleLabel.textColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *trait) {
         return (trait.userInterfaceStyle == UIUserInterfaceStyleDark) ? [UIColor colorWithWhite:0.7 alpha:1.0] : [UIColor secondaryLabelColor];
     }];
-    self.titleLabel.font = [UIFont boldSystemFontOfSize:13];
+    self.titleLabel.font = MiuIOSScaledSystemFont(13.0, UIFontWeightBold, UIFontTextStyleFootnote, 11.5, 21.0, self.traitCollection);
+    self.titleLabel.lineBreakMode = NSLineBreakByTruncatingMiddle;
+    [self.titleLabel setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
     self.titleLabel.textAlignment = NSTextAlignmentCenter;
     self.titleLabel.text = NSLocalizedString(@"Untitled", @"新規ファイル名");
     [titleStack addArrangedSubview:self.titleLabel];
@@ -3777,6 +3934,9 @@ static NSString *s_iosClipboardSnapshot = nil;
     UILayoutGuide *safeArea = self.view.safeAreaLayoutGuide;
     _editorBottomConstraint = [self.workspaceContainer.bottomAnchor constraintEqualToAnchor:self.footerStack.topAnchor];
     _headerTopConstraint = [self.headerStack.topAnchor constraintEqualToAnchor:safeArea.topAnchor constant:-12];
+    _titleBarHeightConstraint = [self.titleBarView.heightAnchor constraintEqualToConstant:17];
+    _titleIconWidthConstraint = [self.titleIconView.widthAnchor constraintEqualToConstant:16];
+    _titleIconHeightConstraint = [self.titleIconView.heightAnchor constraintEqualToConstant:16];
     self.footerBottomConstraint = [self.footerStack.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor];
     [NSLayoutConstraint activateConstraints:@[
         [self.topFillView.topAnchor constraintEqualToAnchor:self.view.topAnchor],
@@ -3786,11 +3946,13 @@ static NSString *s_iosClipboardSnapshot = nil;
         _headerTopConstraint,
         [self.headerStack.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [self.headerStack.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [self.titleBarView.heightAnchor constraintEqualToConstant:17],
+        _titleBarHeightConstraint,
         [titleStack.centerXAnchor constraintEqualToAnchor:self.titleBarView.centerXAnchor],
         [titleStack.centerYAnchor constraintEqualToAnchor:self.titleBarView.centerYAnchor],
-        [self.titleIconView.widthAnchor constraintEqualToConstant:16],
-        [self.titleIconView.heightAnchor constraintEqualToConstant:16],
+        [titleStack.leadingAnchor constraintGreaterThanOrEqualToAnchor:self.titleBarView.safeAreaLayoutGuide.leadingAnchor constant:12.0],
+        [titleStack.trailingAnchor constraintLessThanOrEqualToAnchor:self.titleBarView.safeAreaLayoutGuide.trailingAnchor constant:-12.0],
+        _titleIconWidthConstraint,
+        _titleIconHeightConstraint,
         [self.workspaceContainer.topAnchor constraintEqualToAnchor:self.view.topAnchor],
         _editorBottomConstraint,
         [self.workspaceContainer.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
@@ -3804,7 +3966,7 @@ static NSString *s_iosClipboardSnapshot = nil;
     _editorEngine->externalModifyAlertIsAsync = true;
     NSDictionary *infoDict = [[NSBundle mainBundle] infoDictionary];
     NSString *appVersion = infoDict[@"CFBundleShortVersionString"];
-    if (!appVersion) appVersion = @"1.0.56";
+    if (!appVersion) appVersion = @"1.0.59";
     NSString *versionString = [NSString stringWithFormat:@"miu v%@", appVersion];
     _editorEngine->appVersionStr = UTF8ToW(MiuIOSStdStringFromNSString(versionString));
     NSString *localizedHelp = NSLocalizedString(@"HelpText_iOS", nil);
@@ -4071,9 +4233,44 @@ static NSString *s_iosClipboardSnapshot = nil;
         return 2;
     };
     BOOL isDark = (self.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark);
+    _editorEngine->palettePlatformFlags = 0;
+    _editorEngine->cbApplyThemeOverride = [weakSelf](int mode) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || !strongSelf->_editorEngine) return;
+        UIUserInterfaceStyle style = (mode == 2) ? UIUserInterfaceStyleDark
+                                   : (mode == 1) ? UIUserInterfaceStyleLight
+                                                 : UIUserInterfaceStyleUnspecified;
+        strongSelf.overrideUserInterfaceStyle = style;
+        if (strongSelf.view.window) strongSelf.view.window.overrideUserInterfaceStyle = style;
+        [strongSelf updateThemeIfNeeded];
+    };
+    _editorEngine->cbExportPreviewHtml = [weakSelf](const std::string& htmlUtf8) -> bool {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || !strongSelf->_editorEngine) return false;
+        std::string stem = MiuBuildExportFileName(WToUTF8(strongSelf->_editorEngine->currentFilePath),
+                                                  MiuIOSStdStringFromNSString(strongSelf.currentDocumentDisplayName),
+                                                  "Preview");
+        NSString *tmpPath = [NSTemporaryDirectory() stringByAppendingPathComponent:MiuIOSNSStringFromStdString(stem + ".html")];
+        NSData *data = [NSData dataWithBytes:htmlUtf8.data() length:htmlUtf8.size()];
+        if (![data writeToFile:tmpPath atomically:YES]) return false;
+        NSURL *tmpURL = [NSURL fileURLWithPath:tmpPath];
+        UIActivityViewController *avc = [[UIActivityViewController alloc] initWithActivityItems:@[tmpURL] applicationActivities:nil];
+        if (avc.popoverPresentationController) {
+            avc.popoverPresentationController.sourceView = strongSelf.view;
+            avc.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(strongSelf.view.bounds), 44.0, 1.0, 1.0);
+        }
+        [strongSelf presentViewController:avc animated:YES completion:nil];
+        return true;
+    };
     _editorEngine->isDarkMode = isDark;
+    CGFloat initialDefaultFontSize = MiuIOSDefaultEditorFontSize(self.traitCollection);
+    _lastAppliedDefaultEditorFontSize = initialDefaultFontSize;
+    _editorEngine->defaultFontSize = (float)initialDefaultFontSize;
+    _editorEngine->currentFontSize = (float)initialDefaultFontSize;
+    _editorEngine->uiScaleFactor = std::clamp((float)(initialDefaultFontSize / 14.0), 0.85f, 1.85f);
     _editorEngine->initGraphics();
     self.editorView.editor = _editorEngine.get();
+    self.editorView.hasUserCustomZoom = NO;
     self.editorView.onSaveDocumentAction = ^{
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (strongSelf) {
@@ -4200,6 +4397,8 @@ static NSString *s_iosClipboardSnapshot = nil;
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(appWillEnterForeground) name:UIApplicationWillEnterForegroundNotification object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(appWillResignActive) name:UIApplicationWillResignActiveNotification object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(appDidEnterBackground) name:UIApplicationDidEnterBackgroundNotification object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(handleContentSizeCategoryDidChange:) name:UIContentSizeCategoryDidChangeNotification object:nil];
+    [self applyDynamicTypeStylesForInitialSetup:YES];
     if (@available(iOS 17.0, *)) {
         [self registerForTraitChanges:@[[UITraitUserInterfaceStyle class]] withAction:@selector(updateThemeIfNeeded)];
     }
@@ -4648,11 +4847,9 @@ static NSString *s_iosClipboardSnapshot = nil;
     }
     BOOL hideTitleBar = (self.traitCollection.verticalSizeClass == UIUserInterfaceSizeClassCompact && safeTop < 18.0) || (self.view.bounds.size.height < 340.0);
     self.titleBarView.hidden = hideTitleBar;
-    for (NSLayoutConstraint *c in self.titleBarView.constraints) {
-        if (c.firstAttribute == NSLayoutAttributeHeight && c.relation == NSLayoutRelationEqual) {
-            c.constant = hideTitleBar ? 0 : 17;
-            break;
-        }
+    CGFloat targetTitleBarH = (_currentTitleBarHeight > 0.0) ? _currentTitleBarHeight : 17.0;
+    if (_titleBarHeightConstraint) {
+        _titleBarHeightConstraint.constant = hideTitleBar ? 0.0 : targetTitleBarH;
     }
     if (_headerTopConstraint) {
         if (safeTop >= 44.0) {
@@ -4669,12 +4866,13 @@ static NSString *s_iosClipboardSnapshot = nil;
         [self.workspaceContainer layoutIfNeeded];
     }
     if (_editorEngine) {
+        CGFloat extraTitleH = MAX(0.0, targetTitleBarH - 17.0);
         if (hideTitleBar) {
             self.editorView.topRenderMargin = MAX(8.0, safeTop + 4.0);
         } else if (safeTop >= 44.0) {
-            self.editorView.topRenderMargin = safeTop + 15.0;
+            self.editorView.topRenderMargin = safeTop + 15.0 + extraTitleH;
         } else {
-            self.editorView.topRenderMargin = safeTop + 23.0;
+            self.editorView.topRenderMargin = safeTop + 23.0 + extraTitleH;
         }
         [self layoutSplitViews];
         if (self.topFillView.bounds.size.height > 0) {
@@ -4861,10 +5059,97 @@ static NSString *s_iosClipboardSnapshot = nil;
     if ([self.traitCollection hasDifferentColorAppearanceComparedToTraitCollection:previousTraitCollection]) {
         [self updateThemeIfNeeded];
     }
+    if (!previousTraitCollection || ![self.traitCollection.preferredContentSizeCategory isEqualToString:previousTraitCollection.preferredContentSizeCategory]) {
+        [self applyDynamicTypeStylesForInitialSetup:NO traits:self.traitCollection];
+    }
+}
+- (void)handleContentSizeCategoryDidChange:(NSNotification *)notification {
+    [self applyDynamicTypeStylesForInitialSetup:NO traits:MiuIOSTraitsFromContentSizeNotification(notification, self.traitCollection)];
+}
+- (void)applyToggleButtonFont:(UIFont *)font toButton:(UIButton *)btn {
+    if (!btn || !font) return;
+    if (@available(iOS 15.0, *)) {
+        UIButtonConfiguration *config = btn.configuration;
+        if (config) {
+            NSString *rawTitle = config.attributedTitle.string ?: config.title ?: @"";
+            config.attributedTitle = [[NSAttributedString alloc] initWithString:rawTitle attributes:@{NSFontAttributeName: font}];
+            btn.configuration = config;
+            [btn setNeedsUpdateConfiguration];
+        }
+    } else {
+        btn.titleLabel.font = font;
+    }
+}
+- (void)applyDynamicTypeStylesForInitialSetup:(BOOL)isInitialSetup {
+    [self applyDynamicTypeStylesForInitialSetup:isInitialSetup traits:self.traitCollection];
+}
+- (void)applyDynamicTypeStylesForInitialSetup:(BOOL)isInitialSetup traits:(UITraitCollection *)explicitTraits {
+    UITraitCollection *traits = explicitTraits ?: self.traitCollection;
+
+    UIFont *titleFont = MiuIOSScaledSystemFont(13.0, UIFontWeightBold, UIFontTextStyleFootnote, 11.5, 21.0, traits);
+    if (self.titleLabel) {
+        self.titleLabel.font = titleFont;
+    }
+    CGFloat iconSz = round(MiuIOSScaledValue(16.0, UIFontTextStyleFootnote, 14.0, 24.0, traits));
+    if (_titleIconWidthConstraint) _titleIconWidthConstraint.constant = iconSz;
+    if (_titleIconHeightConstraint) _titleIconHeightConstraint.constant = iconSz;
+    _currentTitleBarHeight = (fabs(titleFont.pointSize - 13.0) < 0.2) ? 17.0 : MAX(16.0, ceil(titleFont.lineHeight + 2.0));
+    if (_titleBarHeightConstraint && self.titleBarView && !self.titleBarView.hidden) {
+        _titleBarHeightConstraint.constant = _currentTitleBarHeight;
+    }
+
+    UIFont *fieldFont = MiuIOSScaledSystemFont(15.0, UIFontWeightRegular, UIFontTextStyleBody, 13.0, 22.0, traits);
+    UIFont *btnFont = MiuIOSScaledSystemFont(15.0, UIFontWeightMedium, UIFontTextStyleBody, 13.0, 21.0, traits);
+    UIFont *optFont = MiuIOSScaledSystemFont(12.0, UIFontWeightBold, UIFontTextStyleCaption1, 11.0, 18.0, traits);
+    if (self.searchField) self.searchField.font = fieldFont;
+    if (self.replaceField) self.replaceField.font = fieldFont;
+    for (UIButton *btn in _searchActionButtons) {
+        btn.titleLabel.font = btnFont;
+    }
+    [self applyToggleButtonFont:optFont toButton:self.matchCaseBtn];
+    [self applyToggleButtonFont:optFont toButton:self.wholeWordBtn];
+    [self applyToggleButtonFont:optFont toButton:self.regexBtn];
+
+    if (_goToLineLabel) {
+        _goToLineLabel.font = MiuIOSScaledSystemFont(14.0, UIFontWeightRegular, UIFontTextStyleBody, 12.0, 21.0, traits);
+    }
+    if (self.goToLineField) self.goToLineField.font = fieldFont;
+    for (UIButton *btn in _goToLineActionButtons) {
+        btn.titleLabel.font = btnFont;
+    }
+
+    CGFloat newDefault = MiuIOSDefaultEditorFontSize(traits);
+    if (_editorEngine) {
+        _editorEngine->defaultFontSize = (float)newDefault;
+        _editorEngine->uiScaleFactor = std::clamp((float)(newDefault / 14.0), 0.85f, 1.85f);
+        if (!isInitialSetup && fabs(newDefault - _lastAppliedDefaultEditorFontSize) >= 0.25) {
+            CGFloat prevDefault = (_lastAppliedDefaultEditorFontSize > 1.0) ? _lastAppliedDefaultEditorFontSize : 14.0;
+            _lastAppliedDefaultEditorFontSize = newDefault;
+            if (self.editorView) {
+                if (!self.editorView.hasUserCustomZoom) {
+                    [self.editorView applyFontSize:newDefault showPopup:NO isUserCustomZoom:NO];
+                } else {
+                    CGFloat scaledCustom = _editorEngine->currentFontSize * (newDefault / prevDefault);
+                    [self.editorView applyFontSize:scaledCustom showPopup:NO isUserCustomZoom:YES];
+                }
+            }
+        }
+    }
+    if (self.previewWebView) {
+        self.previewWebView.pageZoom = std::clamp((double)(newDefault / 14.0), 0.85, 2.0);
+    }
+    if (self.editorView) {
+        [self.editorView refreshAccessoryDynamicTypeWithTraits:traits];
+        [self.editorView setNeedsDisplay];
+    }
+    if (!isInitialSetup && self.isViewLoaded) {
+        [self.view setNeedsLayout];
+    }
 }
 - (void)updateThemeIfNeeded {
     if (_editorEngine) {
-        BOOL isDark = (self.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark);
+        BOOL sysDark = (self.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark);
+        BOOL isDark = (_editorEngine->themeModeOverride == 2) ? YES : ((_editorEngine->themeModeOverride == 1) ? NO : sysDark);
         _editorEngine->isDarkMode = isDark;
         _editorEngine->updateThemeColors();
         [self.editorView setNeedsDisplay];
@@ -5239,13 +5524,17 @@ static NSString *s_iosClipboardSnapshot = nil;
         tf.autocorrectionType = UITextAutocorrectionTypeNo;
         tf.returnKeyType = UIReturnKeySearch;
         tf.delegate = self;
+        tf.font = MiuIOSScaledSystemFont(15.0, UIFontWeightRegular, UIFontTextStyleBody, 13.0, 22.0, self.traitCollection);
         [tf setContentHuggingPriority:249 forAxis:UILayoutConstraintAxisHorizontal];
         [tf setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
         return tf;
     };
+    UIFont *initialSearchBtnFont = MiuIOSScaledSystemFont(15.0, UIFontWeightMedium, UIFontTextStyleBody, 13.0, 21.0, self.traitCollection);
+    UIFont *initialToggleFont = MiuIOSScaledSystemFont(12.0, UIFontWeightBold, UIFontTextStyleCaption1, 11.0, 18.0, self.traitCollection);
     auto createBtn = ^UIButton*(NSString *title, SEL action) {
         UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
         [btn setTitle:title forState:UIControlStateNormal];
+        btn.titleLabel.font = initialSearchBtnFont;
         [btn addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
         [btn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
         [btn setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
@@ -5255,7 +5544,7 @@ static NSString *s_iosClipboardSnapshot = nil;
         UIButton *btn = [UIButton buttonWithType:UIButtonTypeCustom];
         if (@available(iOS 15.0, *)) {
             UIButtonConfiguration *config = [UIButtonConfiguration plainButtonConfiguration];
-            NSDictionary *attrs = @{NSFontAttributeName: [UIFont systemFontOfSize:12 weight:UIFontWeightBold]};
+            NSDictionary *attrs = @{NSFontAttributeName: initialToggleFont};
             config.attributedTitle = [[NSAttributedString alloc] initWithString:title attributes:attrs];
             config.baseForegroundColor = [UIColor labelColor];
             config.contentInsets = NSDirectionalEdgeInsetsMake(4, 8, 4, 8);
@@ -5280,7 +5569,7 @@ static NSString *s_iosClipboardSnapshot = nil;
             [btn setTitle:title forState:UIControlStateNormal];
             [btn setTitleColor:[UIColor labelColor] forState:UIControlStateNormal];
             [btn setTitleColor:[UIColor whiteColor] forState:UIControlStateSelected];
-            btn.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightBold];
+            btn.titleLabel.font = initialToggleFont;
             btn.layer.cornerRadius = 4;
             btn.layer.borderWidth = 1;
             btn.layer.borderColor = [UIColor separatorColor].CGColor;
@@ -5303,10 +5592,13 @@ static NSString *s_iosClipboardSnapshot = nil;
     };
     self.searchField = createField(NSLocalizedString(@"Search...", nil));
     [self.searchField addTarget:self action:@selector(searchTextChanged:) forControlEvents:UIControlEventEditingChanged];
+    UIButton *findPrevBtn = createBtn(@"<", @selector(doFindPrev));
+    UIButton *findNextBtn = createBtn(@">", @selector(doFindNext));
+    UIButton *findDoneBtn = createBtn(NSLocalizedString(@"Done", nil), @selector(closeSearch));
     UIStackView *searchBtnsStack = [[UIStackView alloc] initWithArrangedSubviews:@[
-        createBtn(@"<", @selector(doFindPrev)),
-        createBtn(@">", @selector(doFindNext)),
-        createBtn(NSLocalizedString(@"Done", nil), @selector(closeSearch))
+        findPrevBtn,
+        findNextBtn,
+        findDoneBtn
     ]];
     searchBtnsStack.spacing = 12;
     searchBtnsStack.distribution = UIStackViewDistributionFill;
@@ -5318,10 +5610,13 @@ static NSString *s_iosClipboardSnapshot = nil;
     [mainStack addArrangedSubview:searchRow];
     self.replaceField = createField(NSLocalizedString(@"Replace...", nil));
     self.replaceField.returnKeyType = UIReturnKeyDone;
+    UIButton *doReplaceBtn = createBtn(NSLocalizedString(@"Replace", nil), @selector(doReplace));
+    UIButton *doReplaceAllBtn = createBtn(NSLocalizedString(@"All", nil), @selector(doReplaceAll));
+    _searchActionButtons = @[findPrevBtn, findNextBtn, findDoneBtn, doReplaceBtn, doReplaceAllBtn];
     UIStackView *replaceBtnsStack = [[UIStackView alloc] initWithArrangedSubviews:@[
         createSpacer(),
-        createBtn(NSLocalizedString(@"Replace", nil), @selector(doReplace)),
-        createBtn(NSLocalizedString(@"All", nil), @selector(doReplaceAll))
+        doReplaceBtn,
+        doReplaceAllBtn
     ]];
     replaceBtnsStack.spacing = 12;
     replaceBtnsStack.distribution = UIStackViewDistributionFill;
@@ -5346,7 +5641,24 @@ static NSString *s_iosClipboardSnapshot = nil;
     optionRow.spacing = 6;
     optionRow.alignment = UIStackViewAlignmentFill;
     optionRow.distribution = UIStackViewDistributionFill;
-    [mainStack addArrangedSubview:optionRow];
+    optionRow.translatesAutoresizingMaskIntoConstraints = NO;
+    UIScrollView *optionScroll = [[UIScrollView alloc] init];
+    optionScroll.translatesAutoresizingMaskIntoConstraints = NO;
+    optionScroll.showsHorizontalScrollIndicator = NO;
+    optionScroll.alwaysBounceHorizontal = NO;
+    optionScroll.scrollsToTop = NO;
+    [optionScroll addSubview:optionRow];
+    NSLayoutConstraint *optFitWidth = [optionScroll.frameLayoutGuide.widthAnchor constraintEqualToAnchor:optionRow.widthAnchor];
+    optFitWidth.priority = UILayoutPriorityDefaultHigh;
+    [NSLayoutConstraint activateConstraints:@[
+        [optionRow.topAnchor constraintEqualToAnchor:optionScroll.contentLayoutGuide.topAnchor],
+        [optionRow.bottomAnchor constraintEqualToAnchor:optionScroll.contentLayoutGuide.bottomAnchor],
+        [optionRow.leadingAnchor constraintEqualToAnchor:optionScroll.contentLayoutGuide.leadingAnchor],
+        [optionRow.trailingAnchor constraintEqualToAnchor:optionScroll.contentLayoutGuide.trailingAnchor],
+        [optionRow.heightAnchor constraintEqualToAnchor:optionScroll.frameLayoutGuide.heightAnchor],
+        optFitWidth
+    ]];
+    [mainStack addArrangedSubview:optionScroll];
     self.buttonsWidthConstraint = [searchBtnsStack.widthAnchor constraintEqualToAnchor:replaceBtnsStack.widthAnchor];
     self.buttonsWidthConstraint.priority = UILayoutPriorityDefaultHigh;
 }

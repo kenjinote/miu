@@ -34,9 +34,13 @@ def _resolve_target_version() -> str:
 
 
 TARGET_VERSION = _resolve_target_version()
-from release_notes import store_notes, VERSION as NOTES_VERSION
+from release_notes import store_notes as _raw_store_notes, VERSION as NOTES_VERSION
 if TARGET_VERSION != NOTES_VERSION:
     raise RuntimeError("App Store version and release notes version must match")
+
+
+def store_notes(locale: str) -> str:
+    return _raw_store_notes(locale, include_apple=True)
 
 # ============================================================================
 # Localized App Store Metadata (Simple, polite, and likable tone)

@@ -444,6 +444,9 @@ struct Engine {
     float gutterWidth = 100.0f;
     float currentFontSize = 48.0f;
     bool isDarkMode = false;
+    bool isOverwriteMode = false;
+    int forceTheme = 0; // 0 = System, 1 = Light, 2 = Dark
+    bool manualLanguageOverride = false;
     float bgColor[4] = {1.0f, 1.0f, 1.0f, 1.0f};
     float textColor[4] = {0.0f, 0.0f, 0.0f, 1.0f};
     float gutterBgColor[4] = {1.0f, 1.0f, 1.0f, 1.0f};
@@ -626,7 +629,9 @@ float getEditorVisibleH(Engine* engine) {
 
 void loadSyntaxForEngine(Engine* engine, const std::string& pathOrName) {
     if (!engine) return;
-    engine->currentFileExt = extractSyntaxExtensionFromPath(pathOrName);
+    if (!engine->manualLanguageOverride) {
+        engine->currentFileExt = extractSyntaxExtensionFromPath(pathOrName);
+    }
     loadSyntaxDefForExtension(engine->currentFileExt, engine->isDarkMode, engine->currentSyntax);
     engine->commentStateCache.clear();
     engine->syntaxEpoch++;
@@ -765,6 +770,7 @@ void performNewDocument(Engine* engine) {
     engine->currentCharset = "UTF-8";
     engine->editEpoch++;
     engine->previewNonce = generateRandomHexNonce();
+    engine->manualLanguageOverride = false;
     loadSyntaxForEngine(engine, "");
     updateTitleBarIfNeeded(engine);
     notifyPreviewUpdateIfNeeded(engine);
@@ -1612,6 +1618,7 @@ bool openDocumentFromFile(Engine* engine, const std::string& path, JNIEnv* env) 
     engine->imeComp.clear();
     engine->editEpoch++;
     engine->previewNonce = generateRandomHexNonce();
+    engine->manualLanguageOverride = false;
     loadSyntaxForEngine(engine, engine->displayFileName.empty() ? path : engine->displayFileName);
     updateTitleBarIfNeeded(engine);
     if (engine->pt.origPtr && engine->pt.origSize > 0) {
@@ -1628,7 +1635,9 @@ void updateThemeColors(Engine* engine) {
     JNIEnv* env = scope.env;
     if (!env) return;
     int32_t uiMode = AConfiguration_getUiModeNight(engine->app->config);
-    engine->isDarkMode = (uiMode == ACONFIGURATION_UI_MODE_NIGHT_YES);
+    if (engine->forceTheme == 1) engine->isDarkMode = false;
+    else if (engine->forceTheme == 2) engine->isDarkMode = true;
+    else engine->isDarkMode = (uiMode == ACONFIGURATION_UI_MODE_NIGHT_YES);
     int isDarkInt = engine->isDarkMode ? 1 : 0;
     jclass activityClass = env->GetObjectClass(engine->app->activity->clazz);
     jmethodID getThemeColorMid = activityClass ? env->GetMethodID(activityClass, "getThemeColor", "(II)I") : nullptr;
@@ -2426,6 +2435,15 @@ void insertAtCursors(Engine* engine, const std::string& text) {
         Cursor& c = engine->cursors[idx];
         size_t st = c.start();
         size_t l = c.end() - st;
+
+        if (l == 0 && engine->isOverwriteMode && !text.empty() && !hasAnyNewlineChar(text) && st < engine->pt.length()) {
+            char chAt = engine->pt.charAt(st);
+            if (chAt != '\r' && chAt != '\n') {
+                unsigned char u0 = static_cast<unsigned char>(chAt);
+                size_t ov = (u0 < 0x80) ? 1 : ((u0 & 0xE0) == 0xC0 ? 2 : ((u0 & 0xF0) == 0xE0 ? 3 : ((u0 & 0xF8) == 0xF0 ? 4 : 1)));
+                l = std::min(ov, engine->pt.length() - st);
+            }
+        }
 
         if (l > 0) {
             if (text.empty()) {
@@ -4381,6 +4399,7 @@ JNIEXPORT void JNICALL Java_jp_hack_miu_MainActivity_cmdSetDisplayFileName(JNIEn
     Engine* eng = waitEngineReady(lock, env, thiz);
     if (!eng) return;
     eng->displayFileName = std::move(strName);
+    eng->manualLanguageOverride = false;
     loadSyntaxForEngine(eng, eng->displayFileName);
     updateTitleBarIfNeeded(eng);
     notifyPreviewUpdateIfNeeded(eng);

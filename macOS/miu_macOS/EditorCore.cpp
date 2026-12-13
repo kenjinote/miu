@@ -32,7 +32,7 @@
 #include <arm_neon.h>
 #endif
 
-const std::wstring APP_VERSION = L"v1.0.58";
+const std::wstring APP_VERSION = L"v1.0.59";
 const std::wstring APP_TITLE = L"miu";
 
 using MiuCore::SanitizeUtf8;
@@ -4342,26 +4342,183 @@ void Editor::jumpToFileEdge(bool start, bool select) {
     if (cbNeedsDisplay) cbNeedsDisplay();
 }
 
+static uint32_t MiuShiftJisCodePage() noexcept {
+#if defined(__APPLE__)
+    return (uint32_t)kCFStringEncodingDOSJapanese;
+#else
+    return 932;
+#endif
+}
+
 void Editor::prepareCommandPalette() {
-    commandPalette.available = 0;
+    commandPalette.available = palettePlatformFlags & (MiuCore::NeedsDesktopWindow | MiuCore::NeedsDesktopFileManager);
     if (!undo.undoStack.empty()) commandPalette.available |= MiuCore::NeedsUndo;
     if (!undo.redoStack.empty()) commandPalette.available |= MiuCore::NeedsRedo;
-    for (const auto& c : cursors) if (c.hasSelection()) { commandPalette.available |= MiuCore::NeedsSelection; break; }
+    bool hasSel = false;
+    for (const auto& c : cursors) if (c.hasSelection()) { hasSel = true; break; }
+    if (hasSel) commandPalette.available |= MiuCore::NeedsSelection;
+    if (hasSel || cursors.size() > 1) commandPalette.available |= MiuCore::NeedsMultiCursor;
+    if (!currentFilePath.empty()) commandPalette.available |= MiuCore::NeedsFileOnDisk;
+    paletteSymbolsLoaded = false;
+    commandPalette.symbols.clear();
     commandPalette.search("");
+}
+
+void Editor::ensurePaletteSymbolsLoaded() {
+    if (paletteSymbolsLoaded) return;
+    paletteSymbolsLoaded = true;
+    commandPalette.symbols = MiuCore::extractPaletteSymbols(pt, currentFileExt);
+}
+
+void Editor::setLanguageMode(const std::string& ext, const std::string& displayName) {
+    currentFileExt = ext;
+    loadSyntaxDefForExtension(currentFileExt, isDarkMode, currentSyntax);
+    commentStateCache.clear();
+    paletteSymbolsLoaded = false;
+    if (cbUpdatePreview && showPreview) {
+        previewInitialLoaded = false;
+        cbUpdatePreview();
+    }
+    showToastPopup("Language: " + (displayName.empty() ? ext : displayName), 1400);
+    if (cbNeedsDisplay) cbNeedsDisplay();
+}
+
+bool Editor::reopenCurrentFileWithEncoding(MiuEncoding targetEnc, uint32_t targetCodePage) {
+    if (currentFilePath.empty()) return false;
+    std::string utf8Path = WToUTF8(currentFilePath);
+    std::unique_ptr<MappedFile> newMap(new MappedFile());
+    if (!newMap->open(utf8Path.c_str())) return false;
+
+    rollbackPadding();
+    isRectSelecting = false;
+    activeEmmetSession.active = false;
+
+    const char* ptr = newMap->ptr;
+    size_t sz = newMap->size;
+    std::string decodedBuffer;
+    bool usedDecodedBuffer = false;
+
+    if (targetEnc == ENC_UTF16LE) {
+        decodedBuffer = Utf16ToUtf8(ptr, sz, false);
+        usedDecodedBuffer = true;
+    } else if (targetEnc == ENC_UTF16BE) {
+        decodedBuffer = Utf16ToUtf8(ptr, sz, true);
+        usedDecodedBuffer = true;
+    } else if (targetEnc == ENC_LOCAL) {
+        decodedBuffer = LocalToUtf8(ptr, sz, targetCodePage);
+        usedDecodedBuffer = true;
+    } else {
+        if (sz >= 3 && (unsigned char)ptr[0] == 0xEF && (unsigned char)ptr[1] == 0xBB && (unsigned char)ptr[2] == 0xBF) {
+            targetEnc = ENC_UTF8_BOM;
+            ptr += 3;
+            sz -= 3;
+        }
+        if (!IsValidUtf8(ptr, sz)) {
+            decodedBuffer = SanitizeUtf8(ptr, sz);
+            usedDecodedBuffer = true;
+        }
+    }
+
+    currentEncoding = targetEnc;
+    currentCodePage = targetCodePage;
+    this->currentFileBuffer = std::move(decodedBuffer);
+    if (usedDecodedBuffer) {
+        pt.initFromFile(this->currentFileBuffer.data(), this->currentFileBuffer.size());
+        detectNewlineStyle(this->currentFileBuffer.data(), this->currentFileBuffer.size());
+    } else {
+        pt.initFromFile(ptr, sz);
+        detectNewlineStyle(ptr, sz);
+    }
+    fileMap = usedDecodedBuffer ? nullptr : std::move(newMap);
+    recordFileMtime(utf8Path);
+    undo.clear();
+    isDirty = false;
+    isPromptingExternalModify = false;
+    lastSaveAbortedByUser = false;
+    paletteSymbolsLoaded = false;
+    rebuildLineStarts();
+    size_t docLen = pt.length();
+    size_t head = cursors.empty() ? 0 : std::min(cursors.back().head, docLen);
+    while (head > 0 && head < docLen && ((unsigned char)pt.charAt(head) & 0xC0) == 0x80) --head;
+    cursors.assign(1, Cursor{head, head, getXFromPos(head), getXFromPos(head), false, false});
+    ensureCaretVisible();
+    updateTitleBar();
+    updateScrollBars();
+    if (cbUpdatePreview && showPreview) {
+        previewInitialLoaded = false;
+        cbUpdatePreview();
+    }
+    if (cbNeedsDisplay) cbNeedsDisplay();
+    return true;
 }
 
 bool Editor::executePaletteCommand(MiuCore::CommandId id, int targetLine) {
     using MiuCore::CommandId;
+    using MiuCore::PaletteLineOp;
+    using MiuCore::PaletteTextOp;
     if (!MiuCore::commandDescriptor(id)) return false;
-    if (id == CommandId::GoToLine && targetLine > 0) {
+
+    const bool ja = (!commandPalette.labels[0].empty() &&
+                     commandPalette.labels[0] == MiuCore::commandCatalog[0].japanese);
+
+    auto finishBufferEdit = [&]() {
+        rebuildLineStarts();
+        for (auto& c : cursors) {
+            c.desiredX = getXFromPos(c.head);
+            c.originalAnchorX = getXFromPos(c.anchor);
+        }
+        paletteSymbolsLoaded = false;
+        updateDirtyFlag();
+        updateScrollBars();
+        ensureCaretVisible();
+        if (cbUpdatePreview && showPreview) cbUpdatePreview();
+    };
+
+    auto applyLineBlock = [&](PaletteLineOp op) {
+        rollbackPadding(); isRectSelecting = false; activeEmmetSession.active = false;
+        if (lineStarts.empty()) rebuildLineStarts();
+        if (MiuCore::applyPaletteLineBlockOp(pt, cursors, undo, lineStarts, op, newlineStr)) {
+            finishBufferEdit();
+        }
+    };
+
+    auto applyTextOp = [&](PaletteTextOp op, bool wholeDocFallback) {
+        rollbackPadding(); isRectSelecting = false; activeEmmetSession.active = false;
+        MiuCore::PaletteTransformResult st;
+        if (MiuCore::applyPaletteTextOp(pt, cursors, undo, op, wholeDocFallback, newlineStr, &st)) {
+            finishBufferEdit();
+        } else if (!st.ok) {
+            showToastPopup(ja ? st.errorJa : st.errorEn, 1800);
+            if (cbBeep) cbBeep();
+        }
+    };
+
+    if ((id == CommandId::GoToLine || id == CommandId::GoToSymbol) && targetLine > 0) {
+        if (lineStarts.empty()) rebuildLineStarts();
         if (lineStarts.empty()) return false;
         size_t li = std::min(static_cast<size_t>(targetLine - 1), lineStarts.size() - 1);
-        rollbackPadding(); isRectSelecting = false;
-        cursors.assign(1, Cursor{lineStarts[li], lineStarts[li]});
+        rollbackPadding(); isRectSelecting = false; activeEmmetSession.active = false;
+        float x = getXFromPos(lineStarts[li]);
+        cursors.assign(1, Cursor{lineStarts[li], lineStarts[li], x, x, false, false});
         ensureCaretVisible();
+    } else if (id == CommandId::ChangeLanguageMode && targetLine > 0) {
+        size_t idx = static_cast<size_t>(targetLine - 1);
+        if (idx >= MiuCore::languageCount) return false;
+        const auto& lg = MiuCore::languageCatalog[idx];
+        setLanguageMode(lg.ext, ja ? lg.japanese : lg.name);
     } else if (cbPaletteAction && cbPaletteAction(id)) {
         // Native host owns file dialogs, search UI, and platform actions.
     } else switch (id) {
+    case CommandId::NewFile: newFile(); break;
+    case CommandId::Open: openFile(); break;
+    case CommandId::Save:
+        if (!currentFilePath.empty()) saveFile(currentFilePath);
+        else saveFileAs();
+        break;
+    case CommandId::SaveAs: saveFileAs(); break;
+    case CommandId::Find: isReplaceMode = false; break;
+    case CommandId::Replace: isReplaceMode = true; break;
+    case CommandId::GoToLine: break;
     case CommandId::Undo: performUndo(); break;
     case CommandId::Redo: performRedo(); break;
     case CommandId::Cut: cutToClipboard(); break;
@@ -4376,17 +4533,253 @@ bool Editor::executePaletteCommand(MiuCore::CommandId id, int targetLine) {
     case CommandId::JoinLines:
     case CommandId::TrimWhitespace:
         rollbackPadding(); isRectSelecting = false; activeEmmetSession.active = false;
+        if (lineStarts.empty()) rebuildLineStarts();
         if (MiuCore::applyPaletteLineTransform(pt, cursors, undo, lineStarts, id == CommandId::JoinLines)) {
-            rebuildLineStarts();
-            for (auto& c : cursors) { c.desiredX = getXFromPos(c.head); c.originalAnchorX = getXFromPos(c.anchor); }
-            updateDirtyFlag(); updateScrollBars(); ensureCaretVisible();
-            if (cbUpdatePreview && showPreview) cbUpdatePreview();
+            finishBufferEdit();
         }
         break;
     case CommandId::ZoomIn: updateFont(currentFontSize + 1); break;
     case CommandId::ZoomOut: updateFont(std::max(6.0f, currentFontSize - 1)); break;
-    case CommandId::ZoomReset: updateFont(14); break;
+    case CommandId::ZoomReset: updateFont(defaultFontSize); break;
     case CommandId::Help: showHelpPopup = true; break;
+
+    // Newly exposed internal editor actions (25..48)
+    case CommandId::DeleteLine: deleteLine(); break;
+    case CommandId::DuplicateLineUp: duplicateLines(true); break;
+    case CommandId::DuplicateLineDown: duplicateLines(false); break;
+    case CommandId::MoveLineUp: moveLines(true); break;
+    case CommandId::MoveLineDown: moveLines(false); break;
+    case CommandId::IndentLine: indentLines(true); break;
+    case CommandId::OutdentLine: unindentLines(); break;
+    case CommandId::EmmetExpand:
+        if (!tryExpandEmmet()) {
+            showToastPopup(ja ? "展開できる Emmet 記法がありません" : "No Emmet abbreviation", 1400);
+        }
+        break;
+    case CommandId::SelectNextOccurrence: selectNextOccurrence(); break;
+    case CommandId::AddCursorAbove: addCursor(true); break;
+    case CommandId::AddCursorBelow: addCursor(false); break;
+    case CommandId::SelectLine:
+        if (!cursors.empty()) selectLineAt(cursors.back().head, false);
+        break;
+    case CommandId::SelectWord:
+        if (!cursors.empty()) selectWordAt(cursors.back().head, false);
+        break;
+    case CommandId::SingleCursor:
+        rollbackPadding();
+        isRectSelecting = false;
+        activeEmmetSession.active = false;
+        if (!cursors.empty()) {
+            Cursor last = cursors.back();
+            last.anchor = last.head;
+            last.desiredX = getXFromPos(last.head);
+            last.originalAnchorX = last.desiredX;
+            last.isVirtual = false;
+            last.affinity = false;
+            cursors.assign(1, last);
+            ensureCaretVisible();
+        }
+        break;
+    case CommandId::GoToBracket: jumpToMatchingBracket(false); break;
+    case CommandId::GoToTop: jumpToFileEdge(true, false); break;
+    case CommandId::GoToBottom: jumpToFileEdge(false, false); break;
+    case CommandId::FindNext:
+    case CommandId::FindPrevious: {
+        if (searchQuery.empty() && !cursors.empty() && cursors.back().hasSelection()) {
+            searchQuery = pt.getRange(cursors.back().start(), cursors.back().end() - cursors.back().start());
+        }
+        if (!searchQuery.empty()) findNext(id == CommandId::FindNext);
+        break;
+    }
+    case CommandId::ToggleAlwaysOnTop: toggleAlwaysOnTop(); break;
+    case CommandId::ToggleFullScreen:
+        isFullScreen = !isFullScreen;
+        if (cbToggleFullScreen) cbToggleFullScreen();
+        break;
+    case CommandId::ToggleOverwriteMode:
+        isOverwriteMode = !isOverwriteMode;
+        showToastPopup(isOverwriteMode ? (ja ? "上書きモード" : "Mode: Overwrite")
+                                       : (ja ? "挿入モード" : "Mode: Insert"), 1300);
+        break;
+    case CommandId::ReloadFromDisk:
+        if (currentFilePath.empty()) return false;
+        if (checkUnsavedChanges()) {
+            isDirty = false;
+            if (openFileFromPath(WToUTF8(currentFilePath))) {
+                showToastPopup(ja ? "再読み込みしました" : "Reloaded", 1400);
+            }
+        }
+        break;
+    case CommandId::ClearRecentFiles:
+        clearRecentFiles();
+        showToastPopup(ja ? "履歴を消去しました" : "Cleared Recent Files", 1400);
+        break;
+
+    // Line sorting, deduplication & organization (49..56)
+    case CommandId::SortLinesAsc: applyLineBlock(PaletteLineOp::SortAsc); break;
+    case CommandId::SortLinesDesc: applyLineBlock(PaletteLineOp::SortDesc); break;
+    case CommandId::SortLinesNatural: applyLineBlock(PaletteLineOp::SortNatural); break;
+    case CommandId::UniqueLines: applyLineBlock(PaletteLineOp::Unique); break;
+    case CommandId::DeleteEmptyLines: applyLineBlock(PaletteLineOp::DeleteEmpty); break;
+    case CommandId::CollapseBlankLines: applyLineBlock(PaletteLineOp::CollapseBlank); break;
+    case CommandId::ReverseLines: applyLineBlock(PaletteLineOp::Reverse); break;
+    case CommandId::InsertLineNumbers: applyLineBlock(PaletteLineOp::InsertLineNumbers); break;
+
+    // Case, width, indentation & Markdown blocks (57..66)
+    case CommandId::TitleCase: applyTextOp(PaletteTextOp::TitleCase, false); break;
+    case CommandId::SnakeCase: applyTextOp(PaletteTextOp::SnakeCase, false); break;
+    case CommandId::CamelCase: applyTextOp(PaletteTextOp::CamelCase, false); break;
+    case CommandId::KebabCase: applyTextOp(PaletteTextOp::KebabCase, false); break;
+    case CommandId::FullwidthToHalfwidth: applyTextOp(PaletteTextOp::FullwidthToHalfwidth, true); break;
+    case CommandId::HalfwidthToFullwidth: applyTextOp(PaletteTextOp::HalfwidthToFullwidth, true); break;
+    case CommandId::TabsToSpaces: applyLineBlock(PaletteLineOp::TabsToSpaces); break;
+    case CommandId::SpacesToTabs: applyLineBlock(PaletteLineOp::SpacesToTabs); break;
+    case CommandId::QuoteLines: applyLineBlock(PaletteLineOp::QuoteToggle); break;
+    case CommandId::WrapCodeFence: applyLineBlock(PaletteLineOp::WrapCodeFence); break;
+
+    // Sub-mode openers when invoked directly with targetLine == 0 (67..68)
+    case CommandId::ChangeLanguageMode:
+        commandPalette.search("lang:", ja);
+        break;
+    case CommandId::GoToSymbol:
+        ensurePaletteSymbolsLoaded();
+        commandPalette.search("@", ja);
+        break;
+
+    // Line endings & encodings (69..78)
+    case CommandId::LineEndingLF:
+    case CommandId::LineEndingCRLF:
+    case CommandId::LineEndingCR: {
+        const char* targetEol = (id == CommandId::LineEndingCRLF) ? "\r\n"
+                              : (id == CommandId::LineEndingCR)   ? "\r" : "\n";
+        const char* eolLabel = (id == CommandId::LineEndingCRLF) ? "EOL: CRLF"
+                             : (id == CommandId::LineEndingCR)   ? "EOL: CR" : "EOL: LF";
+        rollbackPadding(); isRectSelecting = false; activeEmmetSession.active = false;
+        if (MiuCore::applyPaletteLineEnding(pt, cursors, undo, newlineStr, targetEol)) {
+            finishBufferEdit();
+        }
+        updateTitleBar();
+        showToastPopup(eolLabel, 1300);
+        break;
+    }
+    case CommandId::EncodingUtf8:
+        currentEncoding = ENC_UTF8_NOBOM; currentCodePage = 0; isDirty = true;
+        updateTitleBar(); showToastPopup("Encoding: UTF-8", 1400);
+        break;
+    case CommandId::EncodingUtf8Bom:
+        currentEncoding = ENC_UTF8_BOM; currentCodePage = 0; isDirty = true;
+        updateTitleBar(); showToastPopup("Encoding: UTF-8 BOM", 1400);
+        break;
+    case CommandId::EncodingUtf16LE:
+        currentEncoding = ENC_UTF16LE; currentCodePage = 0; isDirty = true;
+        updateTitleBar(); showToastPopup("Encoding: UTF-16 LE", 1400);
+        break;
+    case CommandId::EncodingUtf16BE:
+        currentEncoding = ENC_UTF16BE; currentCodePage = 0; isDirty = true;
+        updateTitleBar(); showToastPopup("Encoding: UTF-16 BE", 1400);
+        break;
+    case CommandId::EncodingShiftJis:
+        currentEncoding = ENC_LOCAL; currentCodePage = MiuShiftJisCodePage(); isDirty = true;
+        updateTitleBar(); showToastPopup("Encoding: Shift_JIS", 1400);
+        break;
+    case CommandId::ReopenWithUtf8:
+        if (currentFilePath.empty()) return false;
+        if (checkUnsavedChanges()) {
+            isDirty = false;
+            if (reopenCurrentFileWithEncoding(ENC_UTF8_NOBOM, 0)) {
+                showToastPopup(ja ? "UTF-8 で再読み込みしました" : "Reopened: UTF-8", 1500);
+            }
+        }
+        break;
+    case CommandId::ReopenWithShiftJis:
+        if (currentFilePath.empty()) return false;
+        if (checkUnsavedChanges()) {
+            isDirty = false;
+            if (reopenCurrentFileWithEncoding(ENC_LOCAL, MiuShiftJisCodePage())) {
+                showToastPopup(ja ? "Shift_JIS で再読み込みしました" : "Reopened: Shift_JIS", 1500);
+            }
+        }
+        break;
+
+    // Developer utilities, generators, stats, path, theme & preview export (79..96)
+    case CommandId::JsonFormat: applyTextOp(PaletteTextOp::JsonFormat, true); break;
+    case CommandId::JsonMinify: applyTextOp(PaletteTextOp::JsonMinify, true); break;
+    case CommandId::Base64Encode: applyTextOp(PaletteTextOp::Base64Encode, false); break;
+    case CommandId::Base64Decode: applyTextOp(PaletteTextOp::Base64Decode, false); break;
+    case CommandId::UrlEncode: applyTextOp(PaletteTextOp::UrlEncode, false); break;
+    case CommandId::UrlDecode: applyTextOp(PaletteTextOp::UrlDecode, false); break;
+    case CommandId::HtmlEscape: applyTextOp(PaletteTextOp::HtmlEscape, false); break;
+    case CommandId::HtmlUnescape: applyTextOp(PaletteTextOp::HtmlUnescape, false); break;
+    case CommandId::InsertTimestamp:
+        rollbackPadding(); isRectSelecting = false; activeEmmetSession.active = false;
+        if (MiuCore::applyPaletteGeneratedInsert(pt, cursors, undo, []() { return MiuCore::formatLocalTimestamp(false); })) {
+            finishBufferEdit();
+        }
+        break;
+    case CommandId::InsertIsoTimestamp:
+        rollbackPadding(); isRectSelecting = false; activeEmmetSession.active = false;
+        if (MiuCore::applyPaletteGeneratedInsert(pt, cursors, undo, []() { return MiuCore::formatLocalTimestamp(true); })) {
+            finishBufferEdit();
+        }
+        break;
+    case CommandId::InsertUuid:
+        rollbackPadding(); isRectSelecting = false; activeEmmetSession.active = false;
+        if (MiuCore::applyPaletteGeneratedInsert(pt, cursors, undo, []() { return MiuCore::generateUuidV4(); })) {
+            finishBufferEdit();
+        }
+        break;
+    case CommandId::DocumentStats: {
+        if (lineStarts.empty()) rebuildLineStarts();
+        auto stats = MiuCore::computeDocumentStats(pt, cursors, lineStarts.size());
+        showToastPopup(stats.format(ja), 2800);
+        break;
+    }
+    case CommandId::CopyFilePath: {
+        std::string pathStr = currentFilePath.empty() ? "Untitled" : WToUTF8(currentFilePath);
+        if (cbSetClipboard) cbSetClipboard(pathStr, false);
+        showToastPopup(ja ? "パスをコピーしました" : "Copied Path", 1400);
+        break;
+    }
+    case CommandId::RevealInFolder:
+        if (currentFilePath.empty()) return false;
+        if (cbRevealInFolder) cbRevealInFolder(WToUTF8(currentFilePath));
+        break;
+    case CommandId::ToggleTheme:
+        isDarkMode = !isDarkMode;
+        themeModeOverride = isDarkMode ? 2 : 1;
+        if (cbApplyThemeOverride) cbApplyThemeOverride(themeModeOverride);
+        updateThemeColors();
+        showToastPopup(isDarkMode ? (ja ? "テーマ: ダーク" : "Theme: Dark")
+                                  : (ja ? "テーマ: ライト" : "Theme: Light"), 1400);
+        break;
+    case CommandId::ThemeSystem:
+        themeModeOverride = 0;
+        if (cbApplyThemeOverride) cbApplyThemeOverride(0);
+        updateThemeColors();
+        showToastPopup(ja ? "テーマ: OS連動" : "Theme: System", 1400);
+        break;
+    case CommandId::ExportPreviewHtml: {
+        auto pr = getPreviewRenderResult();
+        std::string exportHtml = MiuCore::makeStandaloneExportHtml(pr.fullHtml);
+        if (cbExportPreviewHtml && cbExportPreviewHtml(exportHtml)) {
+            showToastPopup(ja ? "HTMLを書き出しました" : "Exported HTML", 1500);
+        }
+        break;
+    }
+    case CommandId::CopyPreviewSvg: {
+        static constexpr size_t PREVIEW_MAX_BYTES = 524288;
+        std::string raw = pt.getRange(0, std::min(pt.length(), PREVIEW_MAX_BYTES));
+        auto pr = getPreviewRenderResult();
+        std::string svg = MiuCore::extractPreviewSvg(pr.fullHtml, raw);
+        if (!svg.empty()) {
+            if (cbSetClipboard) cbSetClipboard(svg, false);
+            showToastPopup(ja ? "SVGをコピーしました" : "Copied SVG", 1500);
+        } else {
+            showToastPopup(ja ? "プレビューにSVGがありません" : "No SVG in preview", 1600);
+            if (cbBeep) cbBeep();
+        }
+        break;
+    }
     default: return false;
     }
     commandPalette.remember(id);
@@ -6189,42 +6582,66 @@ void Editor::render(CGContextRef ctx, float w, float h) {
         }
     }
 
-    // 8. Zoom / Toast Popup
+    // 8. Zoom / Toast Popup (auto-sized pill for zoom & status/stats messages)
     auto now = std::chrono::steady_clock::now();
     if (now < zoomPopupEndTime) {
-        float zw = 180.0f, zh = 72.0f;
-        CGRect zpr = CGRectMake((w - zw) / 2.0f, (h - zh) / 2.0f, zw, zh);
-        CGColorRef bgCol = isDarkMode
-            ? CGColorCreateGenericRGB(0.20, 0.20, 0.20, 0.70)
-            : CGColorCreateGenericRGB(0.93, 0.93, 0.93, 0.85);
-        CGContextSetFillColorWithColor(ctx, bgCol);
-        CGPathRef path = CGPathCreateWithRoundedRect(zpr, 10.0f, 10.0f, NULL);
-        CGContextAddPath(ctx, path);
-        CGContextFillPath(ctx);
-        CGPathRelease(path);
-        CGColorRelease(bgCol);
-
         CFStringRef zcf = CFStringCreateWithCString(NULL, zoomPopupText.c_str(), kCFStringEncodingUTF8);
         if (zcf) {
-            CTFontRef zf = CTFontCreateWithName(CFSTR("Helvetica-Bold"), 22.0f, NULL);
+            const bool compactToast = (zoomPopupText.size() > 10);
+            const float uiScale = std::clamp(uiScaleFactor, 0.85f, 1.75f);
+            CGFloat fontSize = (compactToast ? 15.0f : 22.0f) * uiScale;
             CGColorRef zTextCol = isDarkMode
                 ? CGColorCreateGenericRGB(1.0, 1.0, 1.0, 1.0)
                 : CGColorCreateGenericRGB(0.0, 0.0, 0.0, 1.0);
-            const void* zKeys[] = { kCTFontAttributeName, kCTForegroundColorAttributeName };
-            const void* zVals[] = { zf, zTextCol };
-            CFDictionaryRef za = CFDictionaryCreate(NULL, zKeys, zVals, 2, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
-            CFAttributedStringRef zas = CFAttributedStringCreate(NULL, zcf, za);
-            CTLineRef zl = CTLineCreateWithAttributedString(zas);
-            double lineWidth = CTLineGetTypographicBounds(zl, NULL, NULL, NULL);
+            auto buildToastLine = [&](CGFloat sz, CTFontRef& outFont, CTLineRef& outLine) {
+                outFont = CTFontCreateWithName(CFSTR("Helvetica-Bold"), sz, NULL);
+                const void* zKeys[] = { kCTFontAttributeName, kCTForegroundColorAttributeName };
+                const void* zVals[] = { outFont, zTextCol };
+                CFDictionaryRef za = CFDictionaryCreate(NULL, zKeys, zVals, 2, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+                CFAttributedStringRef zas = CFAttributedStringCreate(NULL, zcf, za);
+                outLine = CTLineCreateWithAttributedString(zas);
+                CFRelease(zas);
+                CFRelease(za);
+            };
+            CTFontRef zf = nullptr;
+            CTLineRef zl = nullptr;
+            buildToastLine(fontSize, zf, zl);
+            double lineWidth = zl ? CTLineGetTypographicBounds(zl, NULL, NULL, NULL) : 0.0;
+
+            float maxPillW = std::max(180.0f, w - 32.0f);
+            if (lineWidth + 32.0f > maxPillW && lineWidth > 1.0 && fontSize > 11.5f) {
+                CGFloat shrunkSize = std::max<CGFloat>(11.0f, fontSize * (maxPillW - 32.0f) / (CGFloat)lineWidth);
+                if (zl) CFRelease(zl);
+                if (zf) CFRelease(zf);
+                buildToastLine(shrunkSize, zf, zl);
+                lineWidth = zl ? CTLineGetTypographicBounds(zl, NULL, NULL, NULL) : 0.0;
+            }
             CGFloat zAsc = CTFontGetAscent(zf);
             CGFloat zDesc = CTFontGetDescent(zf);
+            float zw = std::clamp((float)lineWidth + 44.0f, 180.0f, maxPillW);
+            float zh = std::max(compactToast ? 52.0f : 72.0f,
+                                (float)std::ceil((zAsc + zDesc) + (compactToast ? 26.0f : 36.0f)));
+            CGRect zpr = CGRectMake((w - zw) / 2.0f, (h - zh) / 2.0f, zw, zh);
+            CGColorRef bgCol = isDarkMode
+                ? CGColorCreateGenericRGB(0.20, 0.20, 0.20, 0.78)
+                : CGColorCreateGenericRGB(0.93, 0.93, 0.93, 0.90);
+            CGContextSetFillColorWithColor(ctx, bgCol);
+            CGPathRef path = CGPathCreateWithRoundedRect(zpr, 10.0f, 10.0f, NULL);
+            CGContextAddPath(ctx, path);
+            CGContextFillPath(ctx);
+            CGPathRelease(path);
+            CGColorRelease(bgCol);
+
             float textY = zpr.origin.y + (zh - (zAsc + zDesc)) / 2.0f + zAsc;
-            CGContextSetTextPosition(ctx, zpr.origin.x + (zw - (float)lineWidth) / 2.0f, textY);
-            CTLineDraw(zl, ctx);
-            CFRelease(zl);
-            CFRelease(zas);
-            CFRelease(za);
-            CFRelease(zf);
+            float textX = zpr.origin.x + std::max(16.0f, (zw - (float)lineWidth) / 2.0f);
+            CGContextSaveGState(ctx);
+            CGContextClipToRect(ctx, CGRectInset(zpr, 10.0f, 4.0f));
+            CGContextSetTextPosition(ctx, textX, textY);
+            if (zl) CTLineDraw(zl, ctx);
+            CGContextRestoreGState(ctx);
+
+            if (zl) CFRelease(zl);
+            if (zf) CFRelease(zf);
             CFRelease(zcf);
             CGColorRelease(zTextCol);
         }
@@ -6247,8 +6664,10 @@ void Editor::render(CGContextRef ctx, float w, float h) {
         while (!fullHelp.empty() && (fullHelp.back() == L'\n' || fullHelp.back() == L'\r')) {
             fullHelp.pop_back();
         }
-        CTFontRef hf = CTFontCreateWithName(CFSTR("Menlo"), 13.0f, NULL);
-        CGFloat helpLineHeight = 16.0f;
+        const float helpScale = std::clamp(uiScaleFactor, 0.85f, 1.85f);
+        const CGFloat helpFontSize = 13.0f * helpScale;
+        CTFontRef hf = CTFontCreateWithName(CFSTR("Menlo"), helpFontSize, NULL);
+        CGFloat helpLineHeight = (std::fabs(helpScale - 1.0f) < 0.01f) ? 16.0f : std::ceil(helpFontSize * 1.24f);
         CGFloat helpAscent = CTFontGetAscent(hf);
         CGColorRef helpTextCol = isDarkMode
             ? CGColorCreateGenericRGB(1.0, 1.0, 1.0, 1.0)
