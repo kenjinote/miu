@@ -149,6 +149,7 @@ struct VisualSubLine {
     size_t byteLen = 0;
     size_t utf16Start = 0;
     size_t utf16Len = 0;
+    float indentPx = 0.0f; // X offset for sub-lines 1+ (hanging indent)
 };
 
 struct ActiveEmmetSession {

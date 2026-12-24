@@ -3726,4 +3726,94 @@ inline void computeClampedDialogPosition(
     outY = clampInt64ToInt(y);
 }
 
+// ============================================================================
+// Wrap-indent helpers (used by all platforms for hanging-indent word wrap)
+// ============================================================================
+
+// Scan the leading whitespace and optional Markdown list/quote prefix of a
+// logical line and return the indent width in pixel units.
+//
+// linePrefix   - first up to 128 bytes of the logical line (no newline)
+// charWidth    - width in pixels of a single ASCII character
+// tabCols      - how many columns one tab stop advances (usually 4)
+// includeListMarker - when true, also advance past "- ", "* ", "+ ", "> ",
+//                     "N. ", "- [ ] " etc. so the hanging indent aligns the
+//                     body text rather than the list marker itself.
+//
+// Returns the raw indent in pixels (before clamping).
+inline float computeWrapIndentPx(std::string_view linePrefix,
+                                 float charWidth, int tabCols,
+                                 bool includeListMarker) noexcept {
+    if (linePrefix.empty() || charWidth <= 0.0f) return 0.0f;
+    // Cap scan at 128 bytes for O(1) guarantee.
+    size_t cap = std::min(linePrefix.size(), size_t(128));
+    size_t i = 0;
+    float px = 0.0f;
+    // 1. Leading spaces / tabs.
+    while (i < cap) {
+        char c = linePrefix[i];
+        if (c == ' ') {
+            px += charWidth;
+            ++i;
+        } else if (c == '\t') {
+            int col = (int)(px / charWidth);
+            int nextCol = ((col / tabCols) + 1) * tabCols;
+            px += (float)(nextCol - col) * charWidth;
+            ++i;
+        } else {
+            break;
+        }
+    }
+    if (!includeListMarker) return px;
+    // 2. Optional Markdown list / blockquote marker.
+    // "> " blockquote
+    if (i < cap && linePrefix[i] == '>' && i + 1 < cap && linePrefix[i + 1] == ' ') {
+        px += charWidth * 2.0f;
+        i += 2;
+        // Skip any additional leading space after "> "
+        while (i < cap && linePrefix[i] == ' ') { px += charWidth; ++i; }
+        return px;
+    }
+    // "- [ ] " task-list (must check before plain "-")
+    if (i + 5 < cap &&
+        (linePrefix[i] == '-' || linePrefix[i] == '*' || linePrefix[i] == '+') &&
+        linePrefix[i + 1] == ' ' && linePrefix[i + 2] == '[' &&
+        (linePrefix[i + 3] == ' ' || linePrefix[i + 3] == 'x' || linePrefix[i + 3] == 'X') &&
+        linePrefix[i + 4] == ']' && linePrefix[i + 5] == ' ') {
+        px += charWidth * 6.0f;
+        i += 6;
+        return px;
+    }
+    // "- ", "* ", "+ " unordered list
+    if (i < cap &&
+        (linePrefix[i] == '-' || linePrefix[i] == '*' || linePrefix[i] == '+') &&
+        i + 1 < cap && linePrefix[i + 1] == ' ') {
+        px += charWidth * 2.0f;
+        i += 2;
+        return px;
+    }
+    // "N. " ordered list (up to 3 digits)
+    if (i < cap && linePrefix[i] >= '1' && linePrefix[i] <= '9') {
+        size_t j = i;
+        while (j < cap && j - i < 3 && linePrefix[j] >= '0' && linePrefix[j] <= '9') ++j;
+        if (j < cap && linePrefix[j] == '.' && j + 1 < cap && linePrefix[j + 1] == ' ') {
+            float advance = (float)(j - i + 2) * charWidth; // digits + '.' + ' '
+            px += advance;
+        }
+    }
+    return px;
+}
+
+// Clamp a raw indent so that at least minRemainingPx of body text is visible.
+// Cap is 40% of wrapWidth, but always leaves at least minRemainingPx.
+inline float clampWrapIndentPx(float rawIndentPx, float wrapWidth,
+                               float minRemainingPx) noexcept {
+    if (rawIndentPx <= 0.0f || wrapWidth <= 0.0f) return 0.0f;
+    float maxIndent = wrapWidth * 0.40f;
+    float indentFromRemaining = wrapWidth - minRemainingPx;
+    if (indentFromRemaining < maxIndent) maxIndent = indentFromRemaining;
+    if (maxIndent < 0.0f) maxIndent = 0.0f;
+    return rawIndentPx < maxIndent ? rawIndentPx : maxIndent;
+}
+
 } // namespace MiuCore

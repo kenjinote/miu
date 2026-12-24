@@ -2453,11 +2453,18 @@ std::vector<VisualSubLine> Editor::getVisualSubLines(int lineIdx, float wrapWidt
 
     if (!wordWrapEnabled || wrapWidth <= charWidth * 2.0f || lineByteLen == 0) {
         size_t u16Len = countUTF16Length(s, lineByteLen);
-        subs.push_back({ 0, lineByteLen, 0, u16Len });
+        subs.push_back({ 0, lineByteLen, 0, u16Len, 0.0f });
         return subs;
     }
 
     std::string lstr = pt.getRange(s, lineByteLen);
+
+    // Compute hanging-indent for continuation sub-lines (sub-index >= 1).
+    std::string_view linePrefix(lstr.data(), std::min(lstr.size(), size_t(128)));
+    float rawIndent = MiuCore::computeWrapIndentPx(linePrefix, charWidth, 4, true);
+    float minRemaining = charWidth * 12.0f;
+    float indentPx = MiuCore::clampWrapIndentPx(rawIndent, wrapWidth - 4.0f, minRemaining);
+
 #if defined(__APPLE__)
     if (fontRef && paragraphStyle) {
         CFStringRef cf = CFStringCreateWithBytes(NULL, (const UInt8*)lstr.data(), lstr.size(), kCFStringEncodingUTF8, false);
@@ -2486,8 +2493,12 @@ std::vector<VisualSubLine> Editor::getVisualSubLines(int lineIdx, float wrapWidt
             while ((CFIndex)u16ToByte.size() <= totalU16) u16ToByte.push_back(lstr.size());
 
             CFIndex curU16 = 0;
-            double availW = std::max((double)charWidth * 2.0, (double)wrapWidth - 4.0);
+            double firstAvailW = std::max((double)charWidth * 2.0, (double)wrapWidth - 4.0);
+            double contAvailW = std::max((double)charWidth * 2.0,
+                                         (double)wrapWidth - 4.0 - (double)indentPx);
+            int subCount = 0;
             while (curU16 < totalU16) {
+                double availW = (subCount == 0) ? firstAvailW : contAvailW;
                 CFIndex count = CTTypesetterSuggestClusterBreak(ts, curU16, availW);
                 if (count <= 0) count = 1;
                 if (curU16 + count > totalU16) count = totalU16 - curU16;
@@ -2503,32 +2514,39 @@ std::vector<VisualSubLine> Editor::getVisualSubLines(int lineIdx, float wrapWidt
                 }
                 size_t bStart = u16ToByte[curU16];
                 size_t bEnd = u16ToByte[curU16 + count];
-                subs.push_back({ bStart, bEnd - bStart, (size_t)curU16, (size_t)count });
+                float subIndent = (subCount > 0) ? indentPx : 0.0f;
+                subs.push_back({ bStart, bEnd - bStart, (size_t)curU16, (size_t)count, subIndent });
                 curU16 += count;
+                ++subCount;
             }
             CFRelease(ts);
             CFRelease(as);
             if (!textMeasureAttrs && d) CFRelease(d);
             CFRelease(cf);
-            if (subs.empty()) subs.push_back({ 0, 0, 0, 0 });
+            if (subs.empty()) subs.push_back({ 0, 0, 0, 0, 0.0f });
             return subs;
         }
     }
 #endif
     // Platform-independent fallback character cluster width wrapper
-    float maxW = std::max(charWidth * 2.0f, wrapWidth - 4.0f);
+    float firstMaxW = std::max(charWidth * 2.0f, wrapWidth - 4.0f);
+    float contMaxW = std::max(charWidth * 2.0f, wrapWidth - 4.0f - indentPx);
     size_t curByte = 0;
     size_t curU16 = 0;
     size_t subStartByte = 0;
     size_t subStartU16 = 0;
     float curW = 0.0f;
+    int subCount = 0;
 
     while (curByte < lstr.size()) {
+        float maxW = (subCount == 0) ? firstMaxW : contMaxW;
         unsigned char c = (unsigned char)lstr[curByte];
         size_t step = 1, u16Step = 1;
         float cw = charWidth;
         if (c == '\t') {
-            float nextTab = (std::floor(curW / tabWidth) + 1.0f) * tabWidth;
+            // Tab width is relative to indent origin for continuation lines
+            float originX = (subCount > 0) ? indentPx : 0.0f;
+            float nextTab = (std::floor((originX + curW) / tabWidth) + 1.0f) * tabWidth - originX;
             cw = nextTab - curW;
         } else if (c < 0x80) {
             step = 1; u16Step = 1; cw = charWidth;
@@ -2542,17 +2560,20 @@ std::vector<VisualSubLine> Editor::getVisualSubLines(int lineIdx, float wrapWidt
         step = std::min(step, lstr.size() - curByte);
 
         if (curW + cw > maxW && curByte > subStartByte) {
-            subs.push_back({ subStartByte, curByte - subStartByte, subStartU16, curU16 - subStartU16 });
+            float subIndent = (subCount > 0) ? indentPx : 0.0f;
+            subs.push_back({ subStartByte, curByte - subStartByte, subStartU16, curU16 - subStartU16, subIndent });
             subStartByte = curByte;
             subStartU16 = curU16;
             curW = 0.0f;
+            ++subCount;
         }
         curW += cw;
         curByte += step;
         curU16 += u16Step;
     }
     if (curByte > subStartByte || subs.empty()) {
-        subs.push_back({ subStartByte, curByte - subStartByte, subStartU16, curU16 - subStartU16 });
+        float subIndent = (subCount > 0) ? indentPx : 0.0f;
+        subs.push_back({ subStartByte, curByte - subStartByte, subStartU16, curU16 - subStartU16, subIndent });
     }
     return subs;
 }
@@ -3827,7 +3848,10 @@ size_t Editor::getDocPosFromPoint(float x, float y) {
     size_t subStartPos = lineStart + subs[curSub].byteStart;
     size_t subEndPos = subStartPos + subs[curSub].byteLen;
     float subStartX = getXInLine(curLi, subStartPos);
-    size_t pos = getPosFromLineAndX(curLi, subStartX + std::max(0.0f, x - gutterWidth));
+    float subIndent = subs[curSub].indentPx;
+    // Subtract the visual indent offset so that click coordinates map correctly.
+    float clickRelX = std::max(0.0f, x - gutterWidth - subIndent);
+    size_t pos = getPosFromLineAndX(curLi, subStartX + clickRelX);
     return std::clamp(pos, subStartPos, subEndPos);
 }
 
@@ -6101,8 +6125,9 @@ void Editor::render(CGContextRef ctx, float w, float h) {
             size_t ovE = std::min(spanEnd, subDocE);
             if (ovS < ovE || (spanStart == spanEnd && spanStart >= subDocS && (spanStart < subDocE || (spanStart == subDocE && subIdx == (int)subs.size() - 1)))) {
                 float subOriginX = getXInLine(li, subDocS);
-                float x1 = getXInLine(li, ovS) - subOriginX;
-                float x2 = getXInLine(li, ovE) - subOriginX;
+                float subIndent = subs[subIdx].indentPx;
+                float x1 = getXInLine(li, ovS) - subOriginX + subIndent;
+                float x2 = getXInLine(li, ovE) - subOriginX + subIndent;
                 if (subIdx == (int)subs.size() - 1 && ovE == subDocE) x2 += extraEndW;
                 if (x2 <= x1) x2 = x1 + charWidth;
                 float y = lineBaseVisualY[li - renderStart] + (float)(subIdx - startSub) * lineHeight;
@@ -6416,7 +6441,8 @@ void Editor::render(CGContextRef ctx, float w, float h) {
                     }
 
                     CTLineRef tl = CTLineCreateWithAttributedString(mas);
-                    float drawX = gutterWidth - (wordWrapEnabled ? 0.0f : (float)hScrollPos);
+                    float drawX = gutterWidth - (wordWrapEnabled ? 0.0f : (float)hScrollPos)
+                                  + (wordWrapEnabled ? sub.indentPx : 0.0f);
                     CGContextSetTextPosition(ctx, drawX, drawY + baselineOffset);
                     CTLineDraw(tl, ctx);
                     CFRelease(tl);
@@ -6435,7 +6461,8 @@ void Editor::render(CGContextRef ctx, float w, float h) {
 
                 if (isCRLF || isLF || isCR) {
                     float px = getXInLine(i, newlinePos) - (wordWrapEnabled ? getXInLine(i, s + sub.byteStart) : 0.0f);
-                    float cx = gutterWidth - (wordWrapEnabled ? 0.0f : (float)hScrollPos) + px + charWidth * 0.5f;
+                    float cx = gutterWidth - (wordWrapEnabled ? 0.0f : (float)hScrollPos)
+                               + (wordWrapEnabled ? sub.indentPx : 0.0f) + px + charWidth * 0.5f;
                     float cy = drawY + lineHeight * 0.5f;
                     if (colNewlineMark) CGContextSetStrokeColorWithColor(ctx, colNewlineMark);
                     else CGContextSetRGBStrokeColor(ctx, isDarkMode ? 1.0f : 0.50f, isDarkMode ? 1.0f : 0.50f, isDarkMode ? 1.0f : 0.50f, isDarkMode ? 0.18f : 0.20f);
@@ -6515,7 +6542,7 @@ void Editor::render(CGContextRef ctx, float w, float h) {
                     }
                 }
                 int startSub = (l == start) ? std::clamp(vScrollSubLine, 0, std::max(0, (int)subs.size() - 1)) : 0;
-                drawX = physX - getXInLine(l, lineStarts[l] + subs[subIdx].byteStart);
+                drawX = physX - getXInLine(l, lineStarts[l] + subs[subIdx].byteStart) + subs[subIdx].indentPx;
                 drawY = lineBaseVisualY[l - renderStart] + (float)(subIdx - startSub) * lineHeight;
             }
             float caretW = 2.0f;

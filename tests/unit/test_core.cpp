@@ -66,5 +66,41 @@ int main() {
         auto bytes = MiuCore::Utf8ToUtf16Bytes(text, big, false);
         CHECK(MiuCore::Utf16ToUtf8(bytes.data(), bytes.size(), big) == text, "UTF-16 surrogate round trip");
     }
+
+    // Wrap-indent helpers
+    {
+        const float cw = 8.0f;
+        // No indent: plain text
+        CHECK(MiuCore::computeWrapIndentPx("hello", cw, 4, true) == 0.0f,
+              "no indent for plain text");
+        // 4-space indent, no list marker
+        CHECK(MiuCore::computeWrapIndentPx("    hello", cw, 4, false) == 4 * cw,
+              "4-space indent without list marker");
+        // "  - " unordered list: 2 spaces + "- "
+        CHECK(MiuCore::computeWrapIndentPx("  - item", cw, 4, true) == (2 + 2) * cw,
+              "2-space + '- ' hanging indent");
+        // "1. " ordered list
+        CHECK(MiuCore::computeWrapIndentPx("1. item", cw, 4, true) == 3 * cw,
+              "ordered list '1. ' hanging indent");
+        // "> " blockquote
+        CHECK(MiuCore::computeWrapIndentPx("> item", cw, 4, true) == 2 * cw,
+              "blockquote '> ' hanging indent");
+        // "- [ ] " task list
+        CHECK(MiuCore::computeWrapIndentPx("- [ ] task", cw, 4, true) == 6 * cw,
+              "task list '- [ ] ' hanging indent");
+        // Clamp: raw indent > 40% of wrap width
+        float wrapW = 100.0f;
+        float big = MiuCore::clampWrapIndentPx(50.0f, wrapW, 12 * cw);
+        CHECK(big <= wrapW * 0.40f, "clamp caps indent at 40% of wrap width");
+        // Clamp: always leave minRemainingPx
+        float small = MiuCore::clampWrapIndentPx(5.0f, 20.0f, 16.0f);
+        CHECK(small <= 4.0f, "clamp leaves at least minRemainingPx");
+        // Zero/negative input stays zero
+        CHECK(MiuCore::computeWrapIndentPx("", cw, 4, true) == 0.0f,
+              "empty line yields zero indent");
+        CHECK(MiuCore::clampWrapIndentPx(0.0f, 400.0f, 16.0f) == 0.0f,
+              "zero raw indent stays zero after clamp");
+    }
+
     return miu_test::finish();
 }
