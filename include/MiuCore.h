@@ -3726,4 +3726,268 @@ inline void computeClampedDialogPosition(
     outY = clampInt64ToInt(y);
 }
 
+// ============================================================================
+// 6. URL / File-Path Span Extractor for Ctrl+Click / Cmd+Click Direct Open
+// ============================================================================
+
+/// Describes a clickable span detected in a single line of text.
+struct LinkSpan {
+    enum class Kind : uint8_t { None, HttpUrl, LocalFilePath };
+    Kind        kind      = Kind::None;
+    size_t      spanBegin = 0; ///< byte offset into original lineText (inclusive)
+    size_t      spanEnd   = 0; ///< byte offset into original lineText (exclusive)
+    std::string target;        ///< trimmed URL or file path (without line/col suffix)
+    int         line      = -1; ///< 1-based line number; -1 = not specified
+    int         col       = -1; ///< 1-based column; -1 = not specified
+};
+
+namespace detail {
+
+// Returns true for bytes that may appear inside an http/https URL body.
+// Rejects whitespace, control characters, and a small set of structural
+// outer-delimiter characters that are never valid unencoded in URLs.
+inline bool isUrlBodyChar(unsigned char c) noexcept {
+    if (c < 0x21 || c == 0x7F) return false;
+    switch (c) {
+        case '<': case '>': case '"': case '{': case '}':
+        case '|': case '\\': case '^': case '`': case ' ': case '\t':
+            return false;
+        default:
+            return (c < 0x80); // ASCII only; multibyte would be percent-encoded
+    }
+}
+
+// Returns true for bytes that may appear in a local filesystem path token
+// (no spaces -- paths with spaces rarely appear verbatim in log output and
+// cause too many false positives on prose text).
+inline bool isPathChar(unsigned char c) noexcept {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+           (c >= '0' && c <= '9') ||
+           c == '/' || c == '\\' || c == '.' || c == '_' ||
+           c == '-' || c == '+' || c == '~';
+}
+
+// Strips trailing punctuation from a URL candidate [begin, end) and returns
+// the adjusted end.  Respects bracket balance so that Wikipedia-style URLs
+// such as `https://en.wikipedia.org/wiki/C_(programming_language)` survive.
+inline size_t trimUrlEnd(std::string_view s, size_t begin, size_t end) noexcept {
+    bool changed = true;
+    while (changed && end > begin) {
+        changed = false;
+        char c = s[end - 1];
+        if (c == '.' || c == ',' || c == ';' || c == '\'' || c == '"' || c == '`') {
+            --end;
+            changed = true;
+        }
+    }
+    return end;
+}
+
+// Attempts to parse a ":line", ":line:col" (GCC/Clang/grep format) or
+// "(line)" / "(line,col)" (MSVC format) suffix starting at `pos` within `s`.
+// Returns the position just past the suffix.  Sets outLine and outCol to
+// 1-based values, or leaves them at -1 if not present.
+inline size_t parseLineCol(std::string_view s, size_t pos,
+                           int& outLine, int& outCol) noexcept {
+    outLine = -1;
+    outCol  = -1;
+    if (pos >= s.size()) return pos;
+
+    // GCC/Clang/grep: :line or :line:col
+    if (s[pos] == ':') {
+        size_t numStart = pos + 1;
+        if (numStart >= s.size() || !std::isdigit((unsigned char)s[numStart]))
+            return pos;
+        size_t numEnd = numStart;
+        while (numEnd < s.size() && std::isdigit((unsigned char)s[numEnd]))
+            ++numEnd;
+        int ln = 0;
+        for (size_t k = numStart; k < numEnd; ++k)
+            ln = ln * 10 + (s[k] - '0');
+        outLine = ln;
+        pos = numEnd;
+        if (pos < s.size() && s[pos] == ':') {
+            size_t c2Start = pos + 1;
+            if (c2Start < s.size() && std::isdigit((unsigned char)s[c2Start])) {
+                size_t c2End = c2Start;
+                while (c2End < s.size() && std::isdigit((unsigned char)s[c2End]))
+                    ++c2End;
+                int cn = 0;
+                for (size_t k = c2Start; k < c2End; ++k)
+                    cn = cn * 10 + (s[k] - '0');
+                outCol = cn;
+                pos = c2End;
+            }
+        }
+        return pos;
+    }
+
+    // MSVC: (line) or (line,col)
+    if (s[pos] == '(') {
+        size_t numStart = pos + 1;
+        if (numStart >= s.size() || !std::isdigit((unsigned char)s[numStart]))
+            return pos;
+        size_t numEnd = numStart;
+        while (numEnd < s.size() && std::isdigit((unsigned char)s[numEnd]))
+            ++numEnd;
+        int ln = 0;
+        for (size_t k = numStart; k < numEnd; ++k)
+            ln = ln * 10 + (s[k] - '0');
+        size_t after = numEnd;
+        int cn = -1;
+        if (after < s.size() && s[after] == ',') {
+            size_t c2Start = after + 1;
+            if (c2Start < s.size() && std::isdigit((unsigned char)s[c2Start])) {
+                size_t c2End = c2Start;
+                while (c2End < s.size() && std::isdigit((unsigned char)s[c2End]))
+                    ++c2End;
+                cn = 0;
+                for (size_t k = c2Start; k < c2End; ++k)
+                    cn = cn * 10 + (s[k] - '0');
+                after = c2End;
+            }
+        }
+        if (after < s.size() && s[after] == ')') {
+            outLine = ln;
+            outCol  = cn;
+            return after + 1;
+        }
+        return pos;
+    }
+
+    return pos;
+}
+
+} // namespace detail
+
+/// Finds the URL or local file-path token that contains byte offset
+/// `byteOffset` in `lineText` and returns a fully-populated LinkSpan.
+/// Returns a span with kind == LinkSpan::Kind::None when nothing is found.
+///
+/// Only `https://` and `http://` are recognised as URL schemes (security:
+/// `javascript:`, `file:`, `ms-msdt:` etc. are never returned as HttpUrl).
+///
+/// For very long lines the scan is bounded to a +/-4096-byte window around
+/// `byteOffset`, guaranteeing near-O(1) response regardless of line length.
+inline LinkSpan extractLinkAtColumn(std::string_view lineText,
+                                    size_t byteOffset) {
+    if (byteOffset > lineText.size()) byteOffset = lineText.size();
+
+    // Apply window limit for very long lines (minified JSON etc.).
+    constexpr size_t WINDOW = 4096;
+    const size_t wStart = (byteOffset > WINDOW) ? (byteOffset - WINDOW) : 0;
+    const size_t wEnd   = std::min(lineText.size(), byteOffset + WINDOW + 1);
+    const std::string_view win = lineText.substr(wStart, wEnd - wStart);
+    const size_t localOff = byteOffset - wStart;
+
+    // -----------------------------------------------------------------------
+    // 1. HTTP / HTTPS URL
+    // -----------------------------------------------------------------------
+    // Scan forward for the last scheme start at or before localOff, then
+    // extend the URL body rightward with open/close bracket tracking.
+    {
+        size_t schemeStart = std::string_view::npos;
+        size_t schemeLen   = 0;
+        const size_t winLen = win.size();
+
+        for (size_t i = 0; i + 7 <= winLen && i <= localOff; ++i) {
+            if (i + 8 <= winLen && win.substr(i, 8) == "https://") {
+                schemeStart = i;
+                schemeLen   = 8;
+            } else if (win.substr(i, 7) == "http://") {
+                schemeStart = i;
+                schemeLen   = 7;
+            }
+        }
+
+        if (schemeStart != std::string_view::npos) {
+            size_t urlEnd     = schemeStart + schemeLen;
+            int parenDepth    = 0;
+            int bracketDepth  = 0;
+            while (urlEnd < winLen) {
+                unsigned char c = (unsigned char)win[urlEnd];
+                if (!detail::isUrlBodyChar(c)) break;
+                if      (c == '(') { ++parenDepth; }
+                else if (c == ')') { if (parenDepth == 0) break; --parenDepth; }
+                else if (c == '[') { ++bracketDepth; }
+                else if (c == ']') { if (bracketDepth == 0) break; --bracketDepth; }
+                ++urlEnd;
+            }
+            urlEnd = detail::trimUrlEnd(win, schemeStart + schemeLen, urlEnd);
+
+            if (localOff >= schemeStart && localOff < urlEnd &&
+                urlEnd > schemeStart + schemeLen) {
+                LinkSpan result;
+                result.kind      = LinkSpan::Kind::HttpUrl;
+                result.spanBegin = wStart + schemeStart;
+                result.spanEnd   = wStart + urlEnd;
+                result.target    = std::string(win.substr(schemeStart,
+                                               urlEnd - schemeStart));
+                return result;
+            }
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // 2. Local file path  (relative or absolute, with optional line/col)
+    // -----------------------------------------------------------------------
+    size_t pathStart = localOff;
+    while (pathStart > 0 &&
+           detail::isPathChar((unsigned char)win[pathStart - 1]))
+        --pathStart;
+
+    size_t pathEnd = localOff;
+    while (pathEnd < win.size() &&
+           detail::isPathChar((unsigned char)win[pathEnd]))
+        ++pathEnd;
+
+    if (pathEnd <= pathStart) return {};
+
+    const std::string_view rawPath = win.substr(pathStart,
+                                                 pathEnd - pathStart);
+
+    // Check for line/col suffix immediately after the path characters.
+    int ln = -1, cn = -1;
+    const size_t afterPath = detail::parseLineCol(win, pathEnd, ln, cn);
+
+    // Heuristic: reject bare identifiers.  Accept paths that contain a
+    // slash/backslash, start with "./"/"../"/"/"/"C:\", or have a line/col
+    // suffix together with an extension (e.g. "MiuCore.h:120").
+    const bool hasSlash =
+        rawPath.find('/') != std::string_view::npos ||
+        rawPath.find('\\') != std::string_view::npos;
+    const bool startsAbsUnix  = !rawPath.empty() && rawPath[0] == '/';
+    const bool startsAbsWin   = rawPath.size() >= 3 &&
+                                 std::isalpha((unsigned char)rawPath[0]) &&
+                                 rawPath[1] == ':' &&
+                                 (rawPath[2] == '/' || rawPath[2] == '\\');
+    const bool startsRelDot   = rawPath.size() >= 2 && rawPath[0] == '.' &&
+                                 (rawPath[1] == '/' || rawPath[1] == '\\');
+    const bool startsRelDotDot = rawPath.size() >= 3 && rawPath[0] == '.' &&
+                                 rawPath[1] == '.' &&
+                                 (rawPath[2] == '/' || rawPath[2] == '\\');
+    const size_t dotPos       = rawPath.rfind('.');
+    const bool   hasExtension = dotPos != std::string_view::npos &&
+                                 dotPos != 0 &&
+                                 dotPos != rawPath.size() - 1;
+
+    const bool looksLikePath =
+        hasSlash || startsAbsUnix || startsAbsWin ||
+        startsRelDot || startsRelDotDot ||
+        (ln != -1 && hasExtension);
+
+    if (!looksLikePath || rawPath == "." || rawPath == ".." ||
+        rawPath == "/" || rawPath == "\\")
+        return {};
+
+    LinkSpan result;
+    result.kind      = LinkSpan::Kind::LocalFilePath;
+    result.spanBegin = wStart + pathStart;
+    result.spanEnd   = wStart + afterPath;
+    result.target    = std::string(rawPath);
+    result.line      = ln;
+    result.col       = cn;
+    return result;
+}
+
 } // namespace MiuCore

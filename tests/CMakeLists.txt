@@ -74,6 +74,7 @@ target_link_libraries(command_palette PRIVATE miu_editor_core)
 miu_test(syntax_emmet unit/test_syntax_emmet.cpp)
 miu_test(encodings unit/test_encodings.cpp)
 target_link_libraries(encodings PRIVATE miu_editor_core)
+miu_test(link_extract unit/test_link_extract.cpp)
 miu_test(rendering unit/test_rendering.cpp)
 target_compile_definitions(rendering PRIVATE MIU_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 set_tests_properties(rendering PROPERTIES
